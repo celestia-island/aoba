@@ -1,5 +1,6 @@
 [site]
 title = "Aoba"
+logo = "https://celestia.world/logos/aoba.webp"
 description = "Multi-protocol debugging and simulation CLI/TUI tool for Modbus RTU."
 
 cname = "aoba.docs.celestia.world"
