@@ -1,25 +1,41 @@
-<p align="center"><img src="https://raw.githubusercontent.com/celestia-island/celestia-island.github.io/main/res/logos/aoba.webp" alt="aoba" width="200" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/celestia-island/celestia-island.github.io/main/res/logos/aoba.webp" alt="Aoba" width="200" /></p>
 
-<h1 align="center">aoba</h1>
+<h1 align="center">Aoba</h1>
 
-<p align="center"><strong>Multi-protocol debugging and simulation tool for Modbus RTU, for both physical serial ports and network-forwarded ports, with CLI and TUI interfaces.</strong></p>
+<div align="center">
+  <strong>Modbus debugging, in your terminal</strong>
+</div>
 
-<p align="center"><a href="docs/en/README.md"><strong>Full documentation (English)</strong></a></p>
+<div align="center">
 
-This file is only an entry point: the documentation lives under [`docs/`](docs/en/README.md), one
-directory per language, and it is what the documentation site is built from. Keeping a second copy
-here would drift away from it, so the repository homepage routes instead of mirroring.
+[![License: SySL-1.0](https://img.shields.io/badge/License-SySL--1.0-blue.svg)](https://sysl.celestia.world)
+[![Checks](https://img.shields.io/github/actions/workflow/status/celestia-island/aoba/checks.yml?branch=master)](https://github.com/celestia-island/aoba/actions/workflows/checks.yml)
+[![Docs](https://img.shields.io/badge/docs-aoba.docs.celestia.world-blue)](https://aoba.docs.celestia.world)
 
-| Language | Documentation |
-| --- | --- |
-| English | [docs/en](docs/en/README.md) |
-| 简体中文 | [docs/zh-Hans](docs/zh-Hans/README.md) |
-| 繁體中文 | [docs/zh-Hant](docs/zh-Hant/README.md) |
-| 日本語 | [docs/ja](docs/ja/README.md) |
-| 한국어 | [docs/ko](docs/ko/README.md) |
-| Français | [docs/fr](docs/fr/README.md) |
-| Español | [docs/es](docs/es/README.md) |
-| Русский | [docs/ru](docs/ru/README.md) |
-| العربية | [docs/ar](docs/ar/README.md) |
+</div>
 
-License: SySL 1.0 — see [`LICENSE`](LICENSE).
+**English** · [简体中文](docs/zh-Hans/README.md) · [繁體中文](docs/zh-Hant/README.md) · [日本語](docs/ja/README.md) · [한국어](docs/ko/README.md) · [Français](docs/fr/README.md) · [Español](docs/es/README.md) · [Русский](docs/ru/README.md) · [العربية](docs/ar/README.md)
+
+Aoba is a debugging and simulation tool for Modbus RTU — physical serial ports and
+network-forwarded ports alike — with CLI and TUI interfaces. This file is only an entry point:
+the full documentation, in every language, is one section below.
+
+## Documentation
+
+The documentation lives under [`docs/`](docs/en/README.md), one directory per language, and
+it is what the documentation site is built from. Keeping a second copy here would drift away
+from it, so the repository homepage routes instead of mirroring.
+
+- [English](docs/en/README.md)
+- [简体中文](docs/zh-Hans/README.md)
+- [繁體中文](docs/zh-Hant/README.md)
+- [日本語](docs/ja/README.md)
+- [한국어](docs/ko/README.md)
+- [Français](docs/fr/README.md)
+- [Español](docs/es/README.md)
+- [Русский](docs/ru/README.md)
+- [العربية](docs/ar/README.md)
+
+## License
+
+SySL 1.0 — see [`LICENSE`](LICENSE).
