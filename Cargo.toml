@@ -76,9 +76,6 @@ ratatui = "^0.30"
 regex = "^1"
 rmodbus = { version = "^0.12", features = ["with_serde"] }
 hare = { version = "^0.1", default-features = false, features = ["codec"] }
-rumqttc = { version = "^0.25", default-features = false, features = [
-  "use-rustls-no-provider",
-] }
 semver = "^1"
 serde = { version = "^1", features = ["derive"] }
 serde_json = "^1"
@@ -128,7 +125,6 @@ parking_lot.workspace = true
 postcard.workspace = true
 ratatui.workspace = true
 rmodbus.workspace = true
-rumqttc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serialport.workspace = true

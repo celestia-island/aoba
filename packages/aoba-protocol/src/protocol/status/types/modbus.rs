@@ -77,7 +77,6 @@ impl std::fmt::Display for ModbusConnectionMode {
 #[serde(rename_all = "snake_case")]
 pub enum ModbusMasterDataSourceKind {
     Manual,
-    MqttServer,
     HttpServer,
     IpcPipe,
     PortForwarding,
@@ -88,7 +87,6 @@ impl ModbusMasterDataSourceKind {
     pub const fn all() -> &'static [Self] {
         &[
             Self::Manual,
-            Self::MqttServer,
             Self::HttpServer,
             Self::IpcPipe,
             Self::PortForwarding,
@@ -112,7 +110,6 @@ impl ModbusMasterDataSourceKind {
     pub const fn value_kind(self) -> ModbusMasterDataSourceValueKind {
         match self {
             Self::Manual => ModbusMasterDataSourceValueKind::None,
-            Self::MqttServer => ModbusMasterDataSourceValueKind::Url,
             Self::HttpServer => ModbusMasterDataSourceValueKind::Port,
             Self::IpcPipe => ModbusMasterDataSourceValueKind::Path,
             Self::PortForwarding => ModbusMasterDataSourceValueKind::PortName,
@@ -124,7 +121,6 @@ impl fmt::Display for ModbusMasterDataSourceKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let label = match self {
             Self::Manual => lang().protocol.modbus.data_source_manual.clone(),
-            Self::MqttServer => lang().protocol.modbus.data_source_mqtt.clone(),
             Self::HttpServer => lang().protocol.modbus.data_source_http.clone(),
             Self::IpcPipe => lang().protocol.modbus.data_source_ipc.clone(),
             Self::PortForwarding => lang().protocol.modbus.data_source_port_forwarding.clone(),
@@ -148,9 +144,6 @@ pub enum ModbusMasterDataSourceValueKind {
 pub enum ModbusMasterDataSource {
     #[default]
     Manual,
-    MqttServer {
-        url: String,
-    },
     HttpServer {
         port: u16,
     },
@@ -167,7 +160,6 @@ impl ModbusMasterDataSource {
     pub const fn kind(&self) -> ModbusMasterDataSourceKind {
         match self {
             Self::Manual => ModbusMasterDataSourceKind::Manual,
-            Self::MqttServer { .. } => ModbusMasterDataSourceKind::MqttServer,
             Self::HttpServer { .. } => ModbusMasterDataSourceKind::HttpServer,
             Self::IpcPipe { .. } => ModbusMasterDataSourceKind::IpcPipe,
             Self::PortForwarding { .. } => ModbusMasterDataSourceKind::PortForwarding,
@@ -183,7 +175,6 @@ impl ModbusMasterDataSource {
     pub const fn with_kind(kind: ModbusMasterDataSourceKind) -> Self {
         match kind {
             ModbusMasterDataSourceKind::Manual => Self::Manual,
-            ModbusMasterDataSourceKind::MqttServer => Self::MqttServer { url: String::new() },
             ModbusMasterDataSourceKind::HttpServer => Self::HttpServer { port: 8080 },
             ModbusMasterDataSourceKind::IpcPipe => Self::IpcPipe {
                 path: String::new(),
@@ -215,7 +206,6 @@ impl ModbusMasterDataSource {
     #[must_use]
     pub const fn get_text(&self) -> Option<&str> {
         match self {
-            Self::MqttServer { url } => Some(url.as_str()),
             Self::IpcPipe { path } => Some(path.as_str()),
             Self::PortForwarding { source_port } => Some(source_port.as_str()),
             _ => None,
@@ -224,9 +214,6 @@ impl ModbusMasterDataSource {
 
     pub fn set_text(&mut self, value: String) {
         match self {
-            Self::MqttServer { url } => {
-                *url = value;
-            }
             Self::IpcPipe { path } => {
                 *path = value;
             }

@@ -618,18 +618,6 @@ fn commit_text_edit(
                         updated_kind = Some(current_kind);
 
                         match master_source {
-                            ModbusMasterDataSource::MqttServer { url } => {
-                                if *url != trimmed {
-                                    url.clone_from(&trimmed);
-                                    port_data.config_modified = true;
-                                    if matches!(
-                                        port_data.state,
-                                        types::port::PortState::OccupiedByThis
-                                    ) {
-                                        should_restart = true;
-                                    }
-                                }
-                            }
                             ModbusMasterDataSource::HttpServer { port } => {
                                 // Parse port number with validation
                                 if let Ok(new_port) = trimmed.parse::<u16>() {

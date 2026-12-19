@@ -26,9 +26,6 @@ use crate::{
 fn get_data_source_placeholder(kind: ModbusMasterDataSourceKind) -> Option<String> {
     match kind {
         ModbusMasterDataSourceKind::Manual => None,
-        ModbusMasterDataSourceKind::MqttServer => {
-            Some(lang().protocol.modbus.data_source_placeholder_mqtt.clone())
-        }
         ModbusMasterDataSourceKind::HttpServer => {
             Some(lang().protocol.modbus.data_source_placeholder_http.clone())
         }
@@ -429,9 +426,8 @@ pub fn render_kv_lines_with_indicators(
                             state,
                         )
                     } else {
-                        // Render as text input for other types (MQTT, IPC, PortForwarding)
+                        // Render as text input for other types (IPC, PortForwarding)
                         let current_value = match master_source {
-                            ModbusMasterDataSource::MqttServer { url } => url.clone(),
                             ModbusMasterDataSource::IpcPipe { path } => path.clone(),
                             ModbusMasterDataSource::PortForwarding { source_port } => {
                                 source_port.clone()

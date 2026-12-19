@@ -2,11 +2,9 @@
 pub mod basic_master_slave;
 pub mod data_source_http;
 pub mod data_source_ipc;
-pub mod data_source_mqtt;
 pub mod data_source_virtual_port;
 
 pub use basic_master_slave::test_basic_master_slave_communication;
 pub use data_source_http::test_http_data_source;
 pub use data_source_ipc::{test_ipc_manual_data_source, test_ipc_pipe_data_source};
-pub use data_source_mqtt::test_mqtt_data_source;
 pub use data_source_virtual_port::test_virtual_port;
