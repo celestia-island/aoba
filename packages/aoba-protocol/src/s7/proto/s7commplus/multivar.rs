@@ -1,7 +1,12 @@
-use crate::s7::proto::error::ProtoError;
-use crate::s7::proto::s7commplus::data::DataArea;
-use crate::s7::proto::s7commplus::session::{FC_GET_MULTI_VAR, FC_SET_MULTI_VAR, OPCODE_REQUEST};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+
+use crate::s7::proto::{
+    error::ProtoError,
+    s7commplus::{
+        data::DataArea,
+        session::{FC_GET_MULTI_VAR, FC_SET_MULTI_VAR, OPCODE_REQUEST},
+    },
+};
 
 /// A single variable to read in a multi-var request.
 #[derive(Debug, Clone)]

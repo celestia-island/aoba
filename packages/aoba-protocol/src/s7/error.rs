@@ -1,5 +1,6 @@
-use crate::s7::proto::ProtoError;
 use thiserror::Error;
+
+use crate::s7::proto::ProtoError;
 
 #[derive(Debug, Error)]
 pub enum Error {

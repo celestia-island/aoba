@@ -1,9 +1,13 @@
-use std::net::SocketAddr;
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc};
 use tokio::net::TcpStream;
-use tokio_rustls::rustls::pki_types::ServerName;
-use tokio_rustls::rustls::{ClientConfig, RootCertStore};
-use tokio_rustls::TlsConnector;
+
+use tokio_rustls::{
+    rustls::{
+        pki_types::ServerName,
+        {ClientConfig, RootCertStore},
+    },
+    TlsConnector,
+};
 
 use crate::s7::error::Error;
 

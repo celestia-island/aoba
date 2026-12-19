@@ -1,8 +1,12 @@
-use crate::s7::proto::error::ProtoError;
-use crate::s7::proto::s7commplus::vlq::{decode_vlq, encode_vlq};
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
+
+use crate::s7::proto::{
+    error::ProtoError,
+    s7commplus::vlq::{decode_vlq, encode_vlq},
+};
 
 type HmacSha256 = Hmac<Sha256>;
 const DIGEST_MARKER: u8 = 0x20;

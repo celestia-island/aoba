@@ -1,8 +1,12 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::s7::proto::error::ProtoError;
-use crate::s7::proto::s7::header::TransportSize;
-use crate::s7::proto::s7::read_var::{AddressItem, ADDR_ANY, ITEM_LEN, ITEM_SPEC};
+use crate::s7::proto::{
+    error::ProtoError,
+    s7::{
+        header::TransportSize,
+        read_var::{AddressItem, ADDR_ANY, ITEM_LEN, ITEM_SPEC},
+    },
+};
 
 pub const FUNC_WRITE_VAR: u8 = 0x05;
 

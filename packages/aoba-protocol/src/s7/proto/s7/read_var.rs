@@ -1,7 +1,9 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::s7::proto::error::ProtoError;
-use crate::s7::proto::s7::header::{Area, TransportSize};
+use crate::s7::proto::{
+    error::ProtoError,
+    s7::header::{Area, TransportSize},
+};
 
 pub const FUNC_READ_VAR: u8 = 0x04;
 pub const ITEM_SPEC: u8 = 0x12;

@@ -1,17 +1,19 @@
-use crate::s7::proto::{
-    cotp::CotpPdu,
-    s7::{
-        header::{PduType, S7Header},
-        negotiate::{NegotiateRequest, NegotiateResponse},
-    },
-    tpkt::TpktFrame,
-};
 use bytes::BytesMut;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::s7::{
-    error::{Error, Result},
-    types::ConnectParams,
+    proto::{
+        cotp::CotpPdu,
+        s7::{
+            header::{PduType, S7Header},
+            negotiate::{NegotiateRequest, NegotiateResponse},
+        },
+        tpkt::TpktFrame,
+    },
+    {
+        error::{Error, Result},
+        types::ConnectParams,
+    },
 };
 
 pub struct Connection {
