@@ -79,12 +79,6 @@ hare = { version = "^0.1", default-features = false, features = ["codec"] }
 rumqttc = { version = "^0.25", default-features = false, features = [
   "use-rustls-no-provider",
 ] }
-rustls = { version = "0.23", default-features = false, features = [
-  "ring",
-  "std",
-  "logging",
-  "tls12",
-] }
 semver = "^1"
 serde = { version = "^1", features = ["derive"] }
 serde_json = "^1"
@@ -165,7 +159,3 @@ windows = { version = "^0.62", features = [
   "Win32_System_Threading",
 ] }
 
-# Force all rustls instances to use ring crypto provider
-# This is required because rustls 0.23 defaults to aws-lc-rs which has build issues
-[package.metadata.cargo-all-features]
-denylist = ["aws-lc-rs"]

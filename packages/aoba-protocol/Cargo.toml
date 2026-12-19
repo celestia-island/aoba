@@ -15,11 +15,14 @@ path = "src/lib.rs"
 [features]
 default = []
 async-serial = ["dep:tokio-serial"]
+s7-plus = ["dep:tokio-rustls", "dep:webpki-roots", "dep:hmac", "dep:sha2"]
 
 [dependencies]
 
 anyhow.workspace = true
 bytes.workspace = true
+hmac = { version = "^0.12", optional = true }
+sha2 = { version = "^0.10", optional = true }
 chrono.workspace = true
 flume.workspace = true
 hare.workspace = true
@@ -36,6 +39,8 @@ strum.workspace = true
 thiserror.workspace = true
 tokio-serial = { workspace = true, optional = true }
 tokio.workspace = true
+tokio-rustls = { workspace = true, optional = true }
+webpki-roots = { version = "^0.26", optional = true }
 toml.workspace = true
 uuid.workspace = true
 whoami.workspace = true

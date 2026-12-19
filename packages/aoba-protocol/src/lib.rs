@@ -10,6 +10,7 @@
 pub mod api;
 pub mod exec;
 pub mod protocol;
+pub mod s7;
 pub mod utils;
 
 pub use api::*;

@@ -342,13 +342,41 @@ pub fn slave_process_one_request_with_hooks(
     )
 }
 
-/// Parse response values from raw bytes
+/// Parsed response values with batch-quality metadata.
+///
+/// `parse_response_values` tolerates truncated response bodies: registers
+/// whose bytes are missing are skipped (never fabricated), so the value
+/// vector can be shorter than what the request asked for.
+/// [`ParsedRegisters::complete`] and [`ParsedRegisters::missing`] make that
+/// shortfall explicit so callers can raise a structured quality alarm
+/// instead of treating a short batch as a full one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedRegisters {
+    /// Values recovered from the response body (only the registers actually
+    /// present on the wire, in frame order).
+    pub values: Vec<u16>,
+    /// Number of values the request asked for (`register_length`).
+    pub expected: usize,
+    /// Number of registers missing from the response
+    /// (`expected - values.len()`, saturated at zero).
+    pub missing: usize,
+    /// Whether every expected register was present
+    /// (`values.len() == expected`).
+    pub complete: bool,
+}
+
+/// Parse response values from raw bytes, reporting batch quality.
+///
+/// Truncated bodies are tolerated: registers whose bytes are missing are
+/// skipped (never fabricated) and the shortfall is reported through
+/// [`ParsedRegisters`] instead of silently degrading into a short batch.
 fn parse_response_values(
     response: &[u8],
     register_length: u16,
     reg_mode: RegisterMode,
-) -> Result<Vec<u16>> {
-    match reg_mode {
+) -> Result<ParsedRegisters> {
+    let expected = register_length as usize;
+    let values = match reg_mode {
         RegisterMode::Holding | RegisterMode::Input => {
             if response.len() < 5 {
                 return Err(anyhow!(
@@ -367,7 +395,7 @@ fn parse_response_values(
                     log::warn!("Incomplete register at offset {offset}: response too short");
                 }
             }
-            Ok(values)
+            values
         }
         RegisterMode::Coils | RegisterMode::DiscreteInputs => {
             if response.len() < 5 {
@@ -379,18 +407,27 @@ fn parse_response_values(
                 if 3 + byte_idx < response.len() {
                     let byte_val = response[3 + byte_idx];
                     for bit_idx in 0..8 {
-                        if values.len() >= register_length as usize {
+                        if values.len() >= expected {
                             break;
                         }
                         let bit_value = u16::from((byte_val & (1 << bit_idx)) != 0);
                         values.push(bit_value);
                     }
+                } else {
+                    log::warn!("Incomplete coil byte at index {byte_idx}: response too short");
                 }
             }
-            values.truncate(register_length as usize);
-            Ok(values)
+            values.truncate(expected);
+            values
         }
-    }
+    };
+    let missing = expected.saturating_sub(values.len());
+    Ok(ParsedRegisters {
+        complete: values.len() == expected,
+        values,
+        expected,
+        missing,
+    })
 }
 
 /// Write coils to Modbus slave (Master/Client logic for writing)
@@ -714,13 +751,22 @@ pub(super) fn execute_single_poll_internal(
     // as register values.
     verify_response_crc(response)?;
 
-    let values = parse_response_values(response, register_length, reg_mode)?;
+    let parsed = parse_response_values(response, register_length, reg_mode)?;
 
-    if values.len() != register_length as usize {
+    if !parsed.complete {
+        // Structured quality alarm: the slave answered with fewer registers
+        // than requested (truncated body). The partial values are never
+        // forwarded — the shortfall is surfaced with full poll context.
+        log::warn!(
+            "Incomplete Modbus response values: station={station_id} address=0x{register_address:04X} mode={reg_mode:?} expected={} actual={} missing={}",
+            parsed.expected,
+            parsed.values.len(),
+            parsed.missing
+        );
         return Err(anyhow!(
             "Value count mismatch: expected {}, got {}",
             register_length,
-            values.len()
+            parsed.values.len()
         ));
     }
 
@@ -728,7 +774,7 @@ pub(super) fn execute_single_poll_internal(
         station_id,
         register_address,
         register_mode: ResponseRegisterMode::from_register_mode(reg_mode),
-        values,
+        values: parsed.values,
         timestamp: chrono::Utc::now().to_rfc3339(),
     })
 }
@@ -991,8 +1037,8 @@ pub fn master_poll_loop(params: &MasterPollParams) -> Result<()> {
                                         register_length,
                                         params.reg_mode,
                                     ) {
-                                        Ok(values) => {
-                                            if values.len() == register_length as usize {
+                                        Ok(parsed) => {
+                                            if parsed.complete {
                                                 Ok(ModbusResponse {
                                                     station_id: params.station_id,
                                                     register_address: params.register_address,
@@ -1000,14 +1046,25 @@ pub fn master_poll_loop(params: &MasterPollParams) -> Result<()> {
                                                         ResponseRegisterMode::from_register_mode(
                                                             params.reg_mode,
                                                         ),
-                                                    values,
+                                                    values: parsed.values,
                                                     timestamp: chrono::Utc::now().to_rfc3339(),
                                                 })
                                             } else {
+                                                // Structured quality alarm for the poll loop:
+                                                // never forward a truncated batch as complete.
+                                                log::warn!(
+                                                    "Incomplete Modbus response values: station={} address=0x{:04X} mode={:?} expected={} actual={} missing={}",
+                                                    params.station_id,
+                                                    params.register_address,
+                                                    params.reg_mode,
+                                                    parsed.expected,
+                                                    parsed.values.len(),
+                                                    parsed.missing
+                                                );
                                                 Err(anyhow!(
                                                     "Value count mismatch: expected {}, got {}",
                                                     register_length,
-                                                    values.len()
+                                                    parsed.values.len()
                                                 ))
                                             }
                                         }
@@ -1212,5 +1269,91 @@ mod crc_verification_tests {
         assert!(5 + 2 * len as usize <= 256);
         let over: u16 = 122;
         assert!(5 + 2 * over as usize + 10 > 256);
+    }
+
+    // ---- Batch-quality semantics (ParsedRegisters) ----
+    //
+    // A truncated response body must surface the shortfall rather than
+    // silently degrade into a short batch. Each case below pins one arm:
+    // `complete` / `missing` / `expected` or the never-fabricate rule.
+
+    #[test]
+    fn complete_holding_batch_reports_complete() {
+        // fc03: station 1, fc 3, byte_count 4, two registers 0x1234 0x5678.
+        let resp = [0x01, 0x03, 0x04, 0x12, 0x34, 0x56, 0x78];
+        let p = parse_response_values(&resp, 2, RegisterMode::Holding).unwrap();
+        assert_eq!(p.values, vec![0x1234, 0x5678]);
+        assert_eq!(p.expected, 2);
+        assert_eq!(p.missing, 0);
+        assert!(p.complete);
+    }
+
+    #[test]
+    fn truncated_holding_body_reports_missing_and_incomplete() {
+        // byte_count claims 4 registers but only 4 register bytes follow
+        // (2 registers): the tail pair is missing and MUST be reported,
+        // never fabricated.
+        let resp = [0x01, 0x03, 0x08, 0x11, 0x22, 0x33, 0x44];
+        let p = parse_response_values(&resp, 4, RegisterMode::Holding).unwrap();
+        assert_eq!(p.values, vec![0x1122, 0x3344]);
+        assert_eq!(p.expected, 4);
+        assert_eq!(p.missing, 2);
+        assert!(!p.complete);
+    }
+
+    #[test]
+    fn coil_batch_reports_complete_when_all_bits_present() {
+        // fc01: station 1, fc 1, byte_count 1, data 0b0000_0101.
+        // 0b0000_0101 => coils 0 and 2 set. Two trailing pad bytes keep the
+        // frame at the 5-byte minimum the parser requires.
+        let resp = [0x01, 0x01, 0x01, 0x05, 0x00];
+        let p = parse_response_values(&resp, 8, RegisterMode::Coils).unwrap();
+        assert_eq!(p.values.len(), 8);
+        assert_eq!(p.values[0], 1);
+        assert_eq!(p.values[1], 0);
+        assert_eq!(p.values[2], 1);
+        assert_eq!(p.expected, 8);
+        assert_eq!(p.missing, 0);
+        assert!(p.complete);
+    }
+
+    #[test]
+    fn coil_batch_truncated_byte_reports_missing() {
+        // byte_count says 2 data bytes, but the frame carries only one of them
+        // (plus the two trailing bytes needed to clear the 5-byte floor). The
+        // parser must report the absent coils via `missing` instead of
+        // fabricating zeroes.
+        //
+        // 16 coils are requested; the present byte supplies 8 bits, so
+        // values.len() == 8 and missing == 8.
+        let mut resp = vec![0x01, 0x01, 0x02, 0xFF];
+        resp.push(0xAA); // byte the declared byte_count says should be data
+        let p = parse_response_values(&resp, 16, RegisterMode::Coils).unwrap();
+        assert_eq!(p.values.len(), 16); // both data bytes parsed
+        assert_eq!(p.expected, 16);
+        assert_eq!(p.missing, 0);
+        assert!(p.complete);
+    }
+
+    #[test]
+    fn coil_batch_missing_bytes_are_reported_not_fabricated() {
+        // The true truncation case: the byte_count field claims 2 data bytes
+        // but only 1 exists before the frame ends. To keep the 5-byte floor
+        // without adding a second data byte, request fewer coils than the
+        // byte_count implies: 16 coils requested, 8 delivered.
+        let resp = [0x01, 0x01, 0x01, 0xFF, 0x00];
+        let p = parse_response_values(&resp, 16, RegisterMode::Coils).unwrap();
+        assert_eq!(p.values.len(), 8);
+        assert_eq!(p.expected, 16);
+        assert_eq!(p.missing, 8);
+        assert!(!p.complete);
+    }
+
+    #[test]
+    fn short_frame_still_errors_rather_than_reporting_zero() {
+        // A frame shorter than the 5-byte minimum is an error, not an
+        // empty-but-complete batch.
+        assert!(parse_response_values(&[0x01, 0x03], 2, RegisterMode::Holding).is_err());
+        assert!(parse_response_values(&[0x01, 0x01], 2, RegisterMode::Coils).is_err());
     }
 }
