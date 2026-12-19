@@ -113,7 +113,6 @@ dependencies = [
  "toml",
  "unicode-width",
  "uuid",
- "windows",
  "yuuka",
 ]
 
@@ -146,6 +145,7 @@ dependencies = [
  "uuid",
  "webpki-roots 0.26.11",
  "whoami",
+ "windows",
  "yuuka",
 ]
 

@@ -42,17 +42,29 @@ jobs:
       # `pipefail`, an early `grep -q` match closes the pipe, curl dies with
       # EPIPE (23), and the whole condition reads false even though the
       # version IS listed — a false failure that would burn the full budget.
+      #
+      # The sparse path is derived the way cargo derives it (lowercase, the
+      # crate name verbatim). crates.io normalises `-` and `_` to one crate
+      # (`aoba-protocol` == `aoba_protocol`, already holding a yanked 0.0.0), and
+      # the index serves it only under the underscore spelling — the hyphen path
+      # is a hard 404 with no redirect.
       - name: Wait for the index to list aoba-protocol
         run: |
           set -euo pipefail
           want="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="aoba-protocol") | .version')"
-          echo "waiting for aoba-protocol $want in the sparse index"
+          crate="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="aoba-protocol") | .name')"
+          # crates.io indexes the normalised name: crate names keep `-` in metadata
+          # but the index/store key folds `-` to `_` (verified: the hyphen path is a
+          # hard 404 NoSuchKey while the underscore path is 200).
+          crate="$(printf '%s' "$crate" | tr '[:upper:]-' '[:lower:]_')"
+          idx_url="https://index.crates.io/${crate:0:2}/${crate:2:2}/$crate"
+          echo "waiting for $crate $want at $idx_url"
           idx="$(mktemp)"
           trap 'rm -f "$idx"' EXIT
           for i in $(seq 1 60); do
-            if curl -fsSL -A "celestia-aoba-publish" https://index.crates.io/ao/ba/aoba-protocol -o "$idx" 2>/dev/null; then
+            if curl -fsSL -A "celestia-aoba-publish" "$idx_url" -o "$idx" 2>/dev/null; then
               if grep -q "\"vers\":\"$want\"" "$idx"; then
-                echo "index lists aoba-protocol $want after ~$((i*5))s"
+                echo "index lists $crate $want after ~$((i*5))s"
                 exit 0
               fi
             fi
