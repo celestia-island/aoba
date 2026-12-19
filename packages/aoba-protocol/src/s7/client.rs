@@ -515,12 +515,14 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> S7Client<T> {
                     .collect(),
             };
             let mut param_buf = BytesMut::new();
-            req.encode(&mut param_buf);
+            let mut data_buf = BytesMut::new();
+            req.encode_param(&mut param_buf);
+            req.encode_data(&mut data_buf);
 
             Self::send_s7(
                 &mut inner,
                 param_buf.freeze(),
-                Bytes::new(),
+                data_buf.freeze(),
                 pdu_ref,
                 PduType::Job,
             )
@@ -565,12 +567,14 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> S7Client<T> {
             }],
         };
         let mut param_buf = BytesMut::new();
-        req.encode(&mut param_buf);
+        let mut data_buf = BytesMut::new();
+        req.encode_param(&mut param_buf);
+        req.encode_data(&mut data_buf);
 
         Self::send_s7(
             &mut inner,
             param_buf.freeze(),
-            Bytes::new(),
+            data_buf.freeze(),
             pdu_ref,
             PduType::Job,
         )
@@ -620,12 +624,14 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> S7Client<T> {
             }],
         };
         let mut param_buf = BytesMut::new();
-        req.encode(&mut param_buf);
+        let mut data_buf = BytesMut::new();
+        req.encode_param(&mut param_buf);
+        req.encode_data(&mut data_buf);
 
         Self::send_s7(
             &mut inner,
             param_buf.freeze(),
-            Bytes::new(),
+            data_buf.freeze(),
             pdu_ref,
             PduType::Job,
         )

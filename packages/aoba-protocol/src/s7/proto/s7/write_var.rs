@@ -116,10 +116,11 @@ impl WriteVarRequest {
         Ok(WriteVarRequest { items })
     }
 
-    pub fn encode(&self, buf: &mut BytesMut) {
+    /// Parameter section: function, item count, and the address items. This is
+    /// what the S7 header's `param_len` must cover (S7comm Part 8, WriteVar).
+    pub fn encode_param(&self, buf: &mut BytesMut) {
         buf.put_u8(FUNC_WRITE_VAR);
         buf.put_u8(self.items.len() as u8);
-        // address items first
         for item in &self.items {
             let addr = &item.address;
             buf.put_u8(ITEM_SPEC);
@@ -137,7 +138,12 @@ impl WriteVarRequest {
             buf.put_u8(((addr_bits >> 8) & 0xFF) as u8);
             buf.put_u8((addr_bits & 0xFF) as u8);
         }
-        // then data items
+    }
+
+    /// Data section: one `reserved / transport / bit-length / payload` item per
+    /// address item, padded to an even byte boundary. This is what the header's
+    /// `data_len` must cover.
+    pub fn encode_data(&self, buf: &mut BytesMut) {
         for item in &self.items {
             buf.put_u8(0x00); // reserved
             buf.put_u8(item.address.transport as u8);
@@ -148,6 +154,15 @@ impl WriteVarRequest {
                 buf.put_u8(0x00); // pad to even boundary
             }
         }
+    }
+
+    /// Both sections back to back. Only for callers that hand the result to a
+    /// decoder expecting one contiguous buffer (the in-tree simulator); a wire
+    /// request must send [`encode_param`] and [`encode_data`] as separate
+    /// header sections.
+    pub fn encode(&self, buf: &mut BytesMut) {
+        self.encode_param(buf);
+        self.encode_data(buf);
     }
 }
 
@@ -260,5 +275,38 @@ mod tests {
         let raw: &[u8] = &[0x04, 0x01];
         let mut b = Bytes::copy_from_slice(raw);
         assert!(WriteVarRequest::decode(&mut b).is_err());
+    }
+    #[test]
+    fn write_var_param_and_data_sections_split_per_spec() {
+        // S7comm Part 8: address items live in the parameter section and data
+        // items in the data section. The header's param_len / data_len must
+        // cover exactly those, which is why encode() (one contiguous buffer) is
+        // not what goes on the wire — a spec-compliant PLC (and the Python mock
+        // evernight tests against) reads the payload from the data section.
+        let req = make_write_item(1, 0, &[0x41, 0xC8, 0x00, 0x00]);
+        let req = WriteVarRequest { items: vec![req] };
+
+        let mut param = BytesMut::new();
+        req.encode_param(&mut param);
+        let mut data = BytesMut::new();
+        req.encode_data(&mut data);
+
+        // param = function + item count + one 12-byte address item; no payload bytes
+        assert_eq!(param.len(), 14);
+        assert_eq!(&param[..2], &[FUNC_WRITE_VAR, 1]);
+        assert!(!param.ends_with(&[0x41, 0xC8, 0x00, 0x00]));
+
+        // data = reserved / transport / bit-length (4 bytes * 8) / payload
+        assert_eq!(data.len(), 8);
+        assert_eq!(&data[..4], &[0x00, TransportSize::Byte as u8, 0x00, 0x20]);
+        assert_eq!(&data[4..], &[0x41, 0xC8, 0x00, 0x00]);
+
+        // A decoder fed the two sections back to back still sees one request.
+        let mut both = param.clone();
+        both.extend_from_slice(&data);
+        let mut buf = both.freeze();
+        let back = WriteVarRequest::decode(&mut buf).unwrap();
+        assert_eq!(back.items.len(), 1);
+        assert_eq!(back.items[0].data.as_ref(), &[0x41, 0xC8, 0x00, 0x00]);
     }
 }
