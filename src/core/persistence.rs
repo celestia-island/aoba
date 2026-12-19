@@ -161,12 +161,6 @@ pub fn save_port_configs<S: BuildHasher>(configs: &HashMap<String, PortConfig, S
                     let master_source_serialized = if mode.is_master() {
                         match master_source {
                             ModbusMasterDataSource::Manual => None,
-                            ModbusMasterDataSource::MqttServer { url } => {
-                                Some(SerializableMasterSource {
-                                    kind: "mqtt".to_string(),
-                                    value: Some(url.clone()),
-                                })
-                            }
                             ModbusMasterDataSource::HttpServer { port } => {
                                 Some(SerializableMasterSource {
                                     kind: "http".to_string(),
@@ -297,9 +291,6 @@ pub fn load_port_configs() -> Result<HashMap<String, PortConfig>> {
                         .and_then(|src| {
                             let SerializableMasterSource { kind, value } = src;
                             match kind.as_str() {
-                                "mqtt" => Some(ModbusMasterDataSource::MqttServer {
-                                    url: value.unwrap_or_default(),
-                                }),
                                 "http" => Some(ModbusMasterDataSource::HttpServer {
                                     port: value.and_then(|v| v.parse().ok()).unwrap_or(8080),
                                 }),

@@ -128,7 +128,7 @@ impl Cursor for EntryCursor {
 pub enum ConfigPanelCursor {
     /// Enable/Disable port toggle
     EnablePort,
-    /// Protocol mode selection (Modbus/MQTT)
+    /// Protocol mode selection (Modbus)
     ProtocolMode,
     /// Protocol configuration navigation
     ProtocolConfig,

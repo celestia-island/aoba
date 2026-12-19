@@ -233,9 +233,6 @@ fn load_config_from_file(path: &std::path::Path) -> Result<HashMap<String, PortC
                             let crate::core::persistence::SerializableMasterSource { kind, value } =
                                 src;
                             match kind.as_str() {
-                                "mqtt" => Some(ModbusMasterDataSource::MqttServer {
-                                    url: value.unwrap_or_default(),
-                                }),
                                 "http" => Some(ModbusMasterDataSource::HttpServer {
                                     port: value.and_then(|v| v.parse::<u16>().ok()).unwrap_or(8080),
                                 }),

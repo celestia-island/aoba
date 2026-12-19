@@ -239,7 +239,6 @@ pub enum MasterEditField {
 pub enum AppMode {
     #[default]
     Modbus,
-    Mqtt,
 }
 
 impl AppMode {
@@ -247,7 +246,6 @@ impl AppMode {
     pub const fn as_usize(self) -> usize {
         match self {
             Self::Modbus => 0,
-            Self::Mqtt => 1,
         }
     }
 }

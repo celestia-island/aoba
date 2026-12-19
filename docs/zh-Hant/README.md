@@ -35,7 +35,7 @@ Modbus RTU 多協定偵錯與模擬工具，適用於實體序列埠與網路轉
 - Modbus RTU（主/從）偵錯與模擬；支援四種暫存器類型：holding、input、coils 與 discrete。
 - 全功能 CLI：連接埠偵測與檢查（`--list-ports` / `--check-port`）、主/從操作（`--master-provide` / `--slave-listen`）及持續模式（`--*-persist`）。輸出可為 JSON/JSONL，適用於腳本與 CI。
 - 互動式 TUI：透過終端機介面設定連接埠、站台與暫存器；支援儲存/載入（`Ctrl+S` 儲存並自動啟用連接埠），並可透過 IPC 與 CLI 整合進行測試與自動化。
-- 多種資料來源與協定：實體/虛擬序列埠（透過 `socat` 管理）、HTTP、MQTT、IPC（Unix 域通訊端 / 命名管道）、檔案與 FIFO。
+- 多種資料來源與協定：實體/虛擬序列埠（透過 `socat` 管理）、HTTP、IPC（Unix 域通訊端 / 命名管道）、檔案與 FIFO。
 - 連接埠轉發：在 TUI 內設定來源與目標連接埠，進行資料複製、監控或橋接。
 - 守護進程模式：使用已儲存的 TUI 設定以無頭模式執行，啟動所有已設定的連接埠/站台（適用於嵌入式/CI 部署）。
 - 虛擬連接埠與測試工具：包含用於虛擬序列埠的 `scripts/socat_init.py`，以及 `examples/cli_e2e` 與 `examples/tui_e2e` 中的範例測試。
@@ -60,7 +60,6 @@ Modbus RTU 多協定偵錯與模擬工具，適用於實體序列埠與網路轉
 - [CLI Modbus](CLI_MODBUS.md)
 - [HTTP 資料來源](DATA_SOURCE_HTTP.md)
 - [IPC 資料來源](DATA_SOURCE_IPC.md)
-- [MQTT 資料來源](DATA_SOURCE_MQTT.md)
 - [連接埠轉發](DATA_SOURCE_PORT_FORWARDING.md)
 
 ## 語言

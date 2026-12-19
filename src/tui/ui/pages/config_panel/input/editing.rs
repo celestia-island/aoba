@@ -553,7 +553,7 @@ fn handle_selector_commit(
             }
             _ => {
                 // For now only Modbus RTU option - no action needed
-                // Future: When MQTT/TCP support is added, handle protocol switching here
+                // Future: When TCP support is added, handle protocol switching here
             }
         }
 

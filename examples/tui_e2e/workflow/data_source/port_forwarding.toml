@@ -464,7 +464,7 @@ description = "Enter edit mode for Data Source"
 key = "Enter"
 
 [[workflow.setup_vcom2_port_forwarding]]
-description = "Cycle to PortForwarding (Manual->MQTT->HTTP->IPC->PortForwarding)"
+description = "Cycle to PortForwarding (Manual->HTTP->IPC->PortForwarding)"
 key = "Char(l)"
 times = 4
 

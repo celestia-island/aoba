@@ -124,7 +124,7 @@ Para escenarios típicos de monitorización industrial (líneas de producción, 
 3. **Lanzar una tarea Tokio por cada master** que:
    - llame a `recv_timeout` en un bucle
    - analice `ModbusResponse::values` y los convierta a unidades de ingeniería (presión, temperatura, estado de válvulas, etc.)
-   - reenvíe los datos procesados a tu backend de monitorización (MQTT, HTTP, base de datos, etc.).
+   - reenvíe los datos procesados a tu backend de monitorización (HTTP, base de datos, etc.).
 4. Usar `ModbusHook` para centralizar logging, medición de latencia y conteo de errores.
 
 Como Aoba está construido sobre `tokio`, la API master está diseñada para usarse dentro de un runtime asíncrono, pero expone un `recv_timeout` de estilo bloqueante por conveniencia en las tareas.
@@ -214,4 +214,4 @@ fn main() -> Result<()> {
 
 - Para las APIs del lado esclavo, consulta `examples/api_slave`.
 - Para el uso de Modbus a nivel de CLI, consulta `docs/en/CLI_MODBUS.md`.
-- Para la exportación de datos vía HTTP / MQTT / IPC, consulta los documentos `DATA_SOURCE_*.md` en este directorio.
+- Para la exportación de datos vía HTTP / IPC, consulta los documentos `DATA_SOURCE_*.md` en este directorio.

@@ -49,8 +49,8 @@ async fn main() -> Result<()> {
     }
 
     // One-shot actions (e.g., --list-ports). If handled, exit.
-    // Note: Some one-shot actions (like MQTT-based master-provide) need to run in a blocking context
-    // because they use synchronous MQTT clients that create their own tokio runtime.
+    // Note: Some one-shot actions need to run in a blocking context because they
+    // drive synchronous clients that own a private tokio runtime.
     // We use spawn_blocking to avoid "runtime within runtime" panics.
     if actions::run_one_shot_actions(&matches).await {
         std::process::exit(0);

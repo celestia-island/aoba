@@ -1,4 +1,9 @@
 name: Publish crates.io
+
+# Publishes both workspace members: `aoba-protocol` first, then `aoba`
+# (which depends on it). The token is an *environment* secret on the
+# `release` environment, so only a job that declares that environment can
+# read it — see _secure/crates-io.env for the family convention.
 on:
   push:
     tags: [v*]
@@ -13,7 +18,8 @@ jobs:
     name: Publish to crates.io
     runs-on: ubuntu-latest
     needs: [checks]
-    timeout-minutes: 10
+    timeout-minutes: 20
+    environment: release
 
     steps:
       - uses: actions/checkout@v7
@@ -22,12 +28,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo install cargo-release --version 1.1.4
 
-      - run: cargo login ${{ secrets.CRATES_IO_API_TOKEN }}
-      - run: |-
-          cargo release \
-            publish \
-            --all-features \
-            --allow-branch HEAD \
-            --no-confirm \
-            --no-verify \
-            --execute
+      # `aoba-protocol` must land before `aoba`: cargo verifies that every
+      # non-dev dependency resolves against the registry, so packaging the
+      # root crate fails while its path dependency is unpublished.
+      - env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_API_TOKEN }}
+        run: cargo publish -p aoba-protocol
+
+      # The registry index is eventually consistent; give it a moment before
+      # the dependent crate resolves the freshly published version.
+      - run: sleep 30
+
+      - env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_API_TOKEN }}
+        run: cargo publish -p aoba

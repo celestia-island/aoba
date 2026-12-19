@@ -151,5 +151,5 @@ cargo run --package api_slave -- /tmp/vcom2
 
 - API стороны master: `docs/ru/API_MODBUS_MASTER.md`;
 - Использование Modbus через CLI: `docs/ru/CLI_MODBUS.md`;
-- Возможности источников данных / экспорта (HTTP, MQTT, IPC и т.д.): см. документы `DATA_SOURCE_*.md` в этом каталоге;
+- Возможности источников данных / экспорта (HTTP, IPC и т.д.): см. документы `DATA_SOURCE_*.md` в этом каталоге;
 - Дополнительные сквозные примеры находятся в каталоге `examples`.

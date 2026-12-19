@@ -35,7 +35,7 @@ Modbus RTU 向けマルチプロトコルデバッグ・シミュレーション
 - Modbus RTU (マスター/スレーブ) のデバッグとシミュレーション；holding、input、coils、discrete の4種類のレジスタに対応。
 - フル機能の CLI：ポート検出とチェック (`--list-ports` / `--check-port`)、マスター/スレーブ操作 (`--master-provide` / `--slave-listen`) および永続モード (`--*-persist`)。出力は JSON/JSONL 形式でスクリプトや CI に適応。
 - インタラクティブ TUI：ターミナル UI でポート、ステーション、レジスタを設定可能；保存/読み込み対応 (`Ctrl+S` で保存し自動的にポートを有効化)、CLI との IPC 連携によりテストと自動化が可能。
-- 複数のデータソースとプロトコル：物理/仮想シリアルポート (`socat` で管理)、HTTP、MQTT、IPC (Unix ドメインソケット / 名前付きパイプ)、ファイル、FIFO。
+- 複数のデータソースとプロトコル：物理/仮想シリアルポート (`socat` で管理)、HTTP、IPC (Unix ドメインソケット / 名前付きパイプ)、ファイル、FIFO。
 - ポート転送：TUI 内で送信元ポートと送信先ポートを設定し、データ複製、監視、ブリッジングが可能。
 - デーモンモード：保存した TUI 設定を使用してヘッドレス実行し、設定済みの全ポート/ステーションを起動 (組み込み/CI デプロイに最適)。
 - 仮想ポートとテストツール：仮想シリアルポート用の `scripts/socat_init.py` と、`examples/cli_e2e` および `examples/tui_e2e` のサンプルテストを含む。
@@ -60,7 +60,6 @@ Modbus RTU 向けマルチプロトコルデバッグ・シミュレーション
 - [CLI Modbus](CLI_MODBUS.md)
 - [HTTP データソース](DATA_SOURCE_HTTP.md)
 - [IPC データソース](DATA_SOURCE_IPC.md)
-- [MQTT データソース](DATA_SOURCE_MQTT.md)
 - [ポート転送](DATA_SOURCE_PORT_FORWARDING.md)
 
 ## 言語

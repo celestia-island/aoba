@@ -24,7 +24,7 @@ pkg-fmt = "zip"
 pkg-fmt = "zip"
 
 [workspace]
-members = [".", "examples/*"]
+members = [".", "packages/*", "examples/*"]
 default-members = ["."]
 resolver = "2"
 
@@ -76,15 +76,6 @@ ratatui = "^0.30"
 regex = "^1"
 rmodbus = { version = "^0.12", features = ["with_serde"] }
 hare = { version = "^0.1", default-features = false, features = ["codec"] }
-rumqttc = { version = "^0.25", default-features = false, features = [
-  "use-rustls-no-provider",
-] }
-rustls = { version = "0.23", default-features = false, features = [
-  "ring",
-  "std",
-  "logging",
-  "tls12",
-] }
 semver = "^1"
 serde = { version = "^1", features = ["derive"] }
 serde_json = "^1"
@@ -115,6 +106,8 @@ uuid = { version = "^1", features = [
 whoami = "^2"
 [dependencies]
 
+aoba-protocol = { path = "packages/aoba-protocol", version = "0.2.2" }
+
 anyhow.workspace = true
 axum.workspace = true
 bytes.workspace = true
@@ -132,24 +125,16 @@ parking_lot.workspace = true
 postcard.workspace = true
 ratatui.workspace = true
 rmodbus.workspace = true
-# hare — family protocol hub (no_std bridge; modbus codec layer adopted 2026-10-22)
-hare.workspace = true
-rumqttc.workspace = true
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serialport.workspace = true
 strum.workspace = true
-thiserror.workspace = true
 tokio-serial = { workspace = true, optional = true }
 tokio.workspace = true
-tokio-rustls.workspace = true
 toml.workspace = true
 unicode-width.workspace = true
-ureq.workspace = true
 url.workspace = true
 uuid.workspace = true
-whoami.workspace = true
 yuuka.workspace = true
 [features]
 default = []
@@ -170,7 +155,3 @@ windows = { version = "^0.62", features = [
   "Win32_System_Threading",
 ] }
 
-# Force all rustls instances to use ring crypto provider
-# This is required because rustls 0.23 defaults to aws-lc-rs which has build issues
-[package.metadata.cargo-all-features]
-denylist = ["aws-lc-rs"]

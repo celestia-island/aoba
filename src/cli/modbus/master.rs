@@ -36,9 +36,8 @@ pub enum DataSource {
     Manual,
     File(String),
     Pipe(String),
-    MqttServer(String), // URL
-    HttpServer(u16),    // Port
-    IpcPipe(String),    // pipe path
+    HttpServer(u16), // Port
+    IpcPipe(String), // pipe path
 }
 
 impl std::str::FromStr for DataSource {
@@ -51,10 +50,6 @@ impl std::str::FromStr for DataSource {
             Ok(Self::File(path.to_string()))
         } else if let Some(name) = s.strip_prefix("pipe:") {
             Ok(Self::Pipe(name.to_string()))
-        } else if let Some(url) = s.strip_prefix("mqtt://") {
-            Ok(Self::MqttServer(format!("mqtt://{url}")))
-        } else if let Some(url) = s.strip_prefix("mqtts://") {
-            Ok(Self::MqttServer(format!("mqtts://{url}")))
         } else if let Some(port_str) = s.strip_prefix("http://") {
             let port: u16 = port_str
                 .parse()
@@ -1638,143 +1633,6 @@ async fn update_storage_loop(args: UpdateStorageArgs) -> Result<()> {
 
                 sleep_3s().await;
             }
-            DataSource::MqttServer(url) => {
-                // MQTT: subscribe to broker and continuously update on new messages
-                log::info!("Starting MQTT subscription loop for: {url}");
-
-                // Parse MQTT URL
-                let parsed_url = match url::Url::parse(url) {
-                    Ok(u) => u,
-                    Err(e) => {
-                        log::error!("Invalid MQTT URL: {e}");
-                        return Err(anyhow!("Invalid MQTT URL: {e}"));
-                    }
-                };
-
-                if parsed_url.scheme() == "mqtts" {
-                    log::error!(
-                        "mqtts:// requested but TLS is not supported; refusing plaintext fallback"
-                    );
-                    return Err(anyhow!(
-                        "mqtts:// is not supported yet; use mqtt:// (TLS support pending)"
-                    ));
-                }
-
-                let host = parsed_url.host_str().unwrap_or("localhost").to_string();
-                let port = parsed_url.port().unwrap_or(1883);
-                let topic = parsed_url.path().trim_start_matches('/').to_string();
-
-                if topic.is_empty() {
-                    log::error!("MQTT URL must include a topic path");
-                    return Err(anyhow!("MQTT URL must include a topic path"));
-                }
-
-                log::info!("MQTT: connecting to {host}:{port}, topic: {topic}");
-
-                // Create channel to receive MQTT messages from blocking thread
-                let (mqtt_tx, mqtt_rx) = flume::unbounded::<String>();
-
-                // Spawn blocking task for MQTT connection
-                let mqtt_task = tokio::task::spawn_blocking(move || {
-                    // Create a unique client ID
-                    let client_id = format!("aoba_{}", uuid::Uuid::new_v4());
-
-                    // Create MQTT options
-                    let mqtt_options = rumqttc::MqttOptions::new(&client_id, host, port);
-
-                    // Create client
-                    let (client, mut connection) = rumqttc::Client::new(mqtt_options, 10);
-
-                    // Subscribe to topic
-                    if let Err(e) = client.subscribe(&topic, rumqttc::QoS::AtMostOnce) {
-                        log::error!("Failed to subscribe to MQTT topic: {e}");
-                        return Err(anyhow!("Failed to subscribe: {e}"));
-                    }
-
-                    log::info!("MQTT: subscribed to topic '{topic}'");
-
-                    // Process incoming messages and send via channel
-                    for notification in connection.iter() {
-                        match notification {
-                            Ok(rumqttc::Event::Incoming(rumqttc::Packet::Publish(publish))) => {
-                                let payload =
-                                    String::from_utf8_lossy(&publish.payload).into_owned();
-
-                                // Send to async loop
-                                if mqtt_tx.send(payload).is_err() {
-                                    log::warn!("MQTT receiver dropped, stopping");
-                                    break;
-                                }
-                            }
-                            Ok(_) => {
-                                // Other events, ignore
-                            }
-                            Err(e) => {
-                                log::warn!("MQTT connection error: {e}");
-                                break;
-                            }
-                        }
-                    }
-
-                    log::warn!("MQTT connection closed");
-                    Ok::<(), Error>(())
-                });
-
-                // Receive MQTT messages and update storage
-                loop {
-                    match mqtt_rx.recv_timeout(Duration::from_secs(1)) {
-                        Ok(payload) => {
-                            log::info!(
-                                "📥 MQTT: Received message payload (len={}): {}",
-                                payload.len(),
-                                payload
-                            );
-                            if let Ok(values) = parse_data_line(
-                                &payload,
-                                station_id,
-                                reg_mode,
-                                register_address,
-                                register_length,
-                            ) {
-                                log::info!(
-                                    "✅ MQTT: Updating storage with {} values from MQTT: {:?}",
-                                    values.len(),
-                                    values
-                                );
-                                {
-                                    use crate::cli::modbus::{
-                                        record_changed_range, set_registers_in_storage,
-                                    };
-                                    set_registers_in_storage(
-                                        &storage,
-                                        reg_mode,
-                                        register_address,
-                                        &values,
-                                    )?;
-                                    let len = u16::try_from(values.len()).unwrap_or(u16::MAX);
-                                    record_changed_range(&changed_ranges, register_address, len);
-                                }
-                            } else {
-                                log::warn!("Failed to parse MQTT message data");
-                            }
-                        }
-                        Err(flume::RecvTimeoutError::Timeout) => {
-                            // Check if blocking task finished
-                            if mqtt_task.is_finished() {
-                                log::warn!("MQTT task finished, reconnecting...");
-                                sleep_3s().await;
-                                break;
-                            }
-                            // Continue waiting
-                        }
-                        Err(flume::RecvTimeoutError::Disconnected) => {
-                            log::warn!("MQTT connection lost, will retry...");
-                            sleep_3s().await;
-                            break;
-                        }
-                    }
-                }
-            }
             DataSource::HttpServer(_port) => {
                 // HTTP Server: receive data from HTTP daemon via channel
                 let rx = http_rx
@@ -2074,56 +1932,6 @@ async fn read_one_data_update(
                 register_address,
                 register_length,
             )
-        }
-        DataSource::MqttServer(url) => {
-            // MQTT: connect and wait for a single publish
-            // Use spawn_blocking to avoid blocking the async runtime
-            let url = url.clone();
-            let join_result = tokio::task::spawn_blocking(move || {
-                let parsed_url =
-                    url::Url::parse(&url).map_err(|e| anyhow!("Invalid MQTT URL: {e}"))?;
-                if parsed_url.scheme() == "mqtts" {
-                    return Err(anyhow!(
-                        "mqtts:// is not supported yet; use mqtt:// (TLS support pending)"
-                    ));
-                }
-                let host = parsed_url
-                    .host_str()
-                    .ok_or_else(|| anyhow!("MQTT URL must have a host"))?;
-                let port = parsed_url.port().unwrap_or(1883);
-                let topic = parsed_url.path().trim_start_matches('/');
-                if topic.is_empty() {
-                    return Err(anyhow!("MQTT URL must include a topic path"));
-                }
-
-                let client_id = format!("aoba_{}", uuid::Uuid::new_v4());
-                let mqtt_options = rumqttc::MqttOptions::new(&client_id, host, port);
-                let (client, mut connection) = rumqttc::Client::new(mqtt_options, 10);
-                client
-                    .subscribe(topic, rumqttc::QoS::AtMostOnce)
-                    .map_err(|e| anyhow!("Failed to subscribe to MQTT topic: {e}"))?;
-
-                for notification in connection.iter() {
-                    if let Ok(rumqttc::Event::Incoming(rumqttc::Packet::Publish(publish))) =
-                        notification
-                    {
-                        let payload = String::from_utf8_lossy(&publish.payload);
-                        return parse_data_line(
-                            &payload,
-                            station_id,
-                            reg_mode,
-                            register_address,
-                            register_length,
-                        );
-                    }
-                }
-
-                Err(anyhow!("MQTT connection closed before receiving a message"))
-            })
-            .await
-            .map_err(|e| anyhow!("MQTT task panicked: {e}"))?;
-
-            join_result
         }
         DataSource::HttpServer(_) => {
             // HTTP server sends updates via a separate daemon; return empty initial values

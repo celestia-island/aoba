@@ -180,9 +180,6 @@ pub fn handle_enter_action(bus: &Bus) -> Result<()> {
                             let types::port::PortConfig::Modbus { master_source, .. } =
                                 &port_entry.config;
                             let value = match master_source {
-                                types::modbus::ModbusMasterDataSource::MqttServer { url } => {
-                                    url.clone()
-                                }
                                 types::modbus::ModbusMasterDataSource::HttpServer { port } => {
                                     port.to_string()
                                 }

@@ -138,7 +138,7 @@ description = "Enter edit mode for Data Source Kind"
 key = "Enter"
 
 [[workflow.configure_data_source]]
-description = "Cycle to HttpServer (Manual->MqttServer->HttpServer)"
+description = "Cycle to HttpServer (Manual->HttpServer)"
 key = "Char(h)"
 times = 2
 
