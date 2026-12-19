@@ -430,6 +430,53 @@ fn parse_response_values(
     })
 }
 
+/// CRC-verify, parse, and quality-gate one Modbus response.
+///
+/// Both poll paths (single poll and the long-running loop) go through here so
+/// the "never forward a truncated batch" rule has exactly one implementation
+/// and one place to test. A body carrying fewer registers than requested logs
+/// a structured quality warning and returns `Value count mismatch` instead of
+/// degrading into a short batch.
+fn quality_gated_response(
+    response: &[u8],
+    register_length: u16,
+    reg_mode: RegisterMode,
+    station_id: u8,
+    register_address: u16,
+) -> Result<ModbusResponse> {
+    // Audit aoba-R1-1: verify the response CRC before trusting the
+    // payload — bus corruption / collided frames must not be ingested
+    // as register values.
+    verify_response_crc(response)?;
+
+    let parsed = parse_response_values(response, register_length, reg_mode)?;
+
+    if !parsed.complete {
+        // Structured quality alarm: the slave answered with fewer registers
+        // than requested (truncated body). The partial values are never
+        // forwarded — the shortfall is surfaced with full poll context.
+        log::warn!(
+            "Incomplete Modbus response values: station={station_id} address=0x{register_address:04X} mode={reg_mode:?} expected={} actual={} missing={}",
+            parsed.expected,
+            parsed.values.len(),
+            parsed.missing
+        );
+        return Err(anyhow!(
+            "Value count mismatch: expected {}, got {}",
+            register_length,
+            parsed.values.len()
+        ));
+    }
+
+    Ok(ModbusResponse {
+        station_id,
+        register_address,
+        register_mode: ResponseRegisterMode::from_register_mode(reg_mode),
+        values: parsed.values,
+        timestamp: chrono::Utc::now().to_rfc3339(),
+    })
+}
+
 /// Write coils to Modbus slave (Master/Client logic for writing)
 ///
 /// This function sends a write command to the slave and waits for confirmation.
@@ -749,34 +796,13 @@ pub(super) fn execute_single_poll_internal(
     // Audit aoba-R1-1: verify the response CRC before trusting the
     // payload — bus corruption / collided frames must not be ingested
     // as register values.
-    verify_response_crc(response)?;
-
-    let parsed = parse_response_values(response, register_length, reg_mode)?;
-
-    if !parsed.complete {
-        // Structured quality alarm: the slave answered with fewer registers
-        // than requested (truncated body). The partial values are never
-        // forwarded — the shortfall is surfaced with full poll context.
-        log::warn!(
-            "Incomplete Modbus response values: station={station_id} address=0x{register_address:04X} mode={reg_mode:?} expected={} actual={} missing={}",
-            parsed.expected,
-            parsed.values.len(),
-            parsed.missing
-        );
-        return Err(anyhow!(
-            "Value count mismatch: expected {}, got {}",
-            register_length,
-            parsed.values.len()
-        ));
-    }
-
-    Ok(ModbusResponse {
+    quality_gated_response(
+        response,
+        register_length,
+        reg_mode,
         station_id,
         register_address,
-        register_mode: ResponseRegisterMode::from_register_mode(reg_mode),
-        values: parsed.values,
-        timestamp: chrono::Utc::now().to_rfc3339(),
-    })
+    )
 }
 
 /// Long-running master poll loop with channel communication (Unified Architecture)
@@ -1026,51 +1052,13 @@ pub fn master_poll_loop(params: &MasterPollParams) -> Result<()> {
                             };
 
                             if byte_count == expected_byte_count {
-                                // Audit aoba-R1-1: verify CRC before
-                                // trusting the payload.
-                                if let Err(crc_err) = verify_response_crc(response) {
-                                    Err(crc_err)
-                                } else {
-                                    // Parse values
-                                    match parse_response_values(
-                                        response,
-                                        register_length,
-                                        params.reg_mode,
-                                    ) {
-                                        Ok(parsed) => {
-                                            if parsed.complete {
-                                                Ok(ModbusResponse {
-                                                    station_id: params.station_id,
-                                                    register_address: params.register_address,
-                                                    register_mode:
-                                                        ResponseRegisterMode::from_register_mode(
-                                                            params.reg_mode,
-                                                        ),
-                                                    values: parsed.values,
-                                                    timestamp: chrono::Utc::now().to_rfc3339(),
-                                                })
-                                            } else {
-                                                // Structured quality alarm for the poll loop:
-                                                // never forward a truncated batch as complete.
-                                                log::warn!(
-                                                    "Incomplete Modbus response values: station={} address=0x{:04X} mode={:?} expected={} actual={} missing={}",
-                                                    params.station_id,
-                                                    params.register_address,
-                                                    params.reg_mode,
-                                                    parsed.expected,
-                                                    parsed.values.len(),
-                                                    parsed.missing
-                                                );
-                                                Err(anyhow!(
-                                                    "Value count mismatch: expected {}, got {}",
-                                                    register_length,
-                                                    parsed.values.len()
-                                                ))
-                                            }
-                                        }
-                                        Err(e) => Err(anyhow!("Failed to parse values: {e}")),
-                                    }
-                                } // close the CRC-verified else block
+                                quality_gated_response(
+                                    response,
+                                    register_length,
+                                    params.reg_mode,
+                                    params.station_id,
+                                    params.register_address,
+                                )
                             } else {
                                 Err(anyhow!(
                                     "Byte count mismatch: expected {expected_byte_count}, got {byte_count}"
@@ -1318,18 +1306,18 @@ mod crc_verification_tests {
     }
 
     #[test]
-    fn coil_batch_truncated_byte_reports_missing() {
-        // byte_count says 2 data bytes, but the frame carries only one of them
-        // (plus the two trailing bytes needed to clear the 5-byte floor). The
-        // parser must report the absent coils via `missing` instead of
-        // fabricating zeroes.
-        //
-        // 16 coils are requested; the present byte supplies 8 bits, so
-        // values.len() == 8 and missing == 8.
-        let mut resp = vec![0x01, 0x01, 0x02, 0xFF];
-        resp.push(0xAA); // byte the declared byte_count says should be data
+    fn coil_batch_declared_two_bytes_delivers_sixteen_bits() {
+        // byte_count is the parser's loop bound: a frame declaring 2 data bytes
+        // and carrying both delivers all 16 requested coils. (A frame declaring 2
+        // data bytes but physically carrying one cannot exist above the 5-byte
+        // floor — the 5th byte IS the second data byte — so byte-level coil
+        // truncation is only observable as `expected > byte_count * 8`, which
+        // the next test pins.)
+        let resp = [0x01, 0x01, 0x02, 0xFF, 0xAA];
         let p = parse_response_values(&resp, 16, RegisterMode::Coils).unwrap();
-        assert_eq!(p.values.len(), 16); // both data bytes parsed
+        assert_eq!(p.values.len(), 16);
+        assert_eq!(p.values[0..8], [1u16; 8]); // 0xFF -> coils 0..8 set
+        assert_eq!(&p.values[8..16], &[0, 1, 0, 1, 0, 1, 0, 1]); // 0xAA
         assert_eq!(p.expected, 16);
         assert_eq!(p.missing, 0);
         assert!(p.complete);
@@ -1355,5 +1343,33 @@ mod crc_verification_tests {
         // empty-but-complete batch.
         assert!(parse_response_values(&[0x01, 0x03], 2, RegisterMode::Holding).is_err());
         assert!(parse_response_values(&[0x01, 0x01], 2, RegisterMode::Coils).is_err());
+    }
+
+    // ---- quality gate: both poll paths go through `quality_gated_response` ----
+
+    #[test]
+    fn quality_gate_forwards_a_complete_batch() {
+        let frame = frame_with_crc(&[0x01, 0x03, 0x04, 0x12, 0x34, 0x56, 0x78]);
+        let r = quality_gated_response(&frame, 2, RegisterMode::Holding, 1, 0).unwrap();
+        assert_eq!(r.values, vec![0x1234, 0x5678]);
+        assert_eq!(r.station_id, 1);
+    }
+
+    #[test]
+    fn quality_gate_rejects_a_truncated_batch() {
+        // byte_count claims 4 registers (8 bytes) but only 2 are on the wire;
+        // the CRC over the bytes that ARE present is valid, so only the
+        // completeness gate can refuse this frame.
+        let frame = frame_with_crc(&[0x01, 0x03, 0x08, 0x11, 0x22, 0x33, 0x44]);
+        let err = quality_gated_response(&frame, 4, RegisterMode::Holding, 7, 0x10)
+            .expect_err("a truncated batch must never be forwarded");
+        assert!(err.to_string().contains("Value count mismatch"), "{err}");
+    }
+
+    #[test]
+    fn quality_gate_rejects_a_bad_crc() {
+        let mut frame = frame_with_crc(&[0x01, 0x03, 0x04, 0x12, 0x34, 0x56, 0x78]);
+        frame[3] ^= 0xFF;
+        assert!(quality_gated_response(&frame, 2, RegisterMode::Holding, 1, 0).is_err());
     }
 }

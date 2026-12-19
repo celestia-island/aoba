@@ -26,7 +26,13 @@
 //! }
 //! ```
 
-// Re-export the protocol core so historical `aoba::api::` paths keep working.
+/// Every protocol-side module stays reachable through the crate root, so embedders
+/// keep `aoba::api::…` / `aoba::exec::…` / `aoba::protocol::…` / `aoba::utils::…`
+/// without naming `aoba-protocol` themselves.
+///
+/// ```
+/// use aoba::{api, exec, protocol, utils};
+/// ```
 pub use aoba_protocol::{api, exec, protocol, utils};
 
 #[doc(hidden)]

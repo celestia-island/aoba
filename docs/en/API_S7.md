@@ -1,9 +1,10 @@
 # S7 client (`aoba-protocol::s7`)
 
 Siemens S7-300/400/1200/1500 communication lives in the `aoba-protocol` crate,
-not in the `aoba` binary. It is the single S7 implementation in the Celestia
-family: `evernight` and everything downstream of it consume this crate instead
-of carrying their own copies.
+not in the `aoba` binary. It is intended to be the single S7 implementation in
+the Celestia family: `evernight` is being migrated onto it and currently still
+vendors its own copy of `snap7-client`; once that migration lands, everything
+downstream of evernight gets S7 from here.
 
 ## Two layers
 

@@ -95,7 +95,6 @@ ureq = { version = "^3", features = [
   "json",
   "rustls",
 ], default-features = false }
-url = "^2"
 uuid = { version = "^1", features = [
   "v4",
   "v7",
@@ -132,7 +131,6 @@ strum.workspace = true
 tokio.workspace = true
 toml.workspace = true
 unicode-width.workspace = true
-url.workspace = true
 uuid.workspace = true
 yuuka.workspace = true
 [features]

@@ -348,4 +348,33 @@ mod tests {
             _ => panic!("expected ConnectRequest"),
         }
     }
+
+    #[test]
+    fn cotp_cr_encodes_the_full_five_bit_slot_field() {
+        // The remote TSAP is (rack << 5) | slot with a FIVE-bit slot field and
+        // sits at offset 14 of the encoded CR. Slots >= 16 are legal rack
+        // positions, so a mask narrower than 0x1F would silently retarget the
+        // connection. Pin the exact wire byte for high slots — a roundtrip alone
+        // (the test above) cannot tell 0x1F from 0x0F because it uses slot 3.
+        for (rack, slot, tsap) in [(7u8, 31u8, 0xFFu8), (1, 20, 0x34), (0, 17, 0x11)] {
+            let pdu = CotpPdu::ConnectRequest {
+                dst_ref: 0,
+                src_ref: 0,
+                rack,
+                slot,
+            };
+            let mut buf = BytesMut::new();
+            pdu.encode(&mut buf);
+            assert_eq!(buf[14], tsap, "wire TSAP for rack={rack} slot={slot}");
+            let mut b = buf.freeze();
+            match CotpPdu::decode(&mut b).unwrap() {
+                CotpPdu::ConnectRequest {
+                    rack: r, slot: s, ..
+                } => {
+                    assert_eq!((r, s), (rack, slot), "decode must restore the full field");
+                }
+                _ => panic!("expected ConnectRequest"),
+            }
+        }
+    }
 }
