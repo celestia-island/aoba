@@ -16,6 +16,7 @@
 
 pub mod client;
 pub mod connection;
+pub mod data_type;
 pub mod error;
 pub mod pool;
 pub mod proto;
@@ -32,6 +33,7 @@ pub mod plus_connection;
 pub mod tls;
 
 pub use client::{MultiReadItem, MultiWriteItem, S7Client};
+pub use data_type::S7DataType;
 pub use error::{Error, Result};
 pub use pool::{PoolConfig, PooledClient, S7Pool};
 pub use proto::s7::clock::PlcDateTime;
