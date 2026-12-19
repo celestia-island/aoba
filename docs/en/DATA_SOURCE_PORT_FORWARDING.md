@@ -166,4 +166,3 @@ However, be cautious:
 
 - [IPC Data Source](DATA_SOURCE_IPC.md) - For external data integration
 - [HTTP Data Source](DATA_SOURCE_HTTP.md) - For HTTP-based data sources
-- [MQTT Data Source](DATA_SOURCE_MQTT.md) - For MQTT integration

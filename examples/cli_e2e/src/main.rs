@@ -18,7 +18,7 @@ use e2e::{
     api::{test_api_master_with_cli_slave, test_api_slave_with_cli_master},
     basic::{
         test_basic_master_slave_communication, test_http_data_source, test_ipc_manual_data_source,
-        test_ipc_pipe_data_source, test_mqtt_data_source, test_virtual_port,
+        test_ipc_pipe_data_source, test_virtual_port,
     },
     multi_masters::{test_multi_masters, test_multi_masters_same_station},
     multi_slaves::{
@@ -172,7 +172,6 @@ async fn main() -> Result<()> {
             log::info!("    - data_source_ipc");
             log::info!("    - data_source_ipc_pipe");
             log::info!("    - data_source_http");
-            log::info!("    - data_source_mqtt");
             log::info!("    - data_source_virtual_port");
             log::info!("  Write Tests (Slave-to-Master):");
             log::info!("    - slave_write_coils");
@@ -217,7 +216,6 @@ async fn main() -> Result<()> {
         "data_source_ipc" => test_ipc_manual_data_source().await?,
         "data_source_ipc_pipe" => test_ipc_pipe_data_source().await?,
         "data_source_http" => test_http_data_source().await?,
-        "data_source_mqtt" => test_mqtt_data_source().await?,
         "data_source_virtual_port" => test_virtual_port(args.virtual_port_uuid.clone()).await?,
 
         // Write tests (slave-to-master)

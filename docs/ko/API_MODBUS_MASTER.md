@@ -124,7 +124,7 @@ fn main() -> Result<()> {
 3. **마스터당 하나의 Tokio 태스크를 생성**하여:
    - 루프 내에서 `recv_timeout`을 호출
    - `ModbusResponse::values`를 공학 단위(압력, 온도, 밸브 상태 등)로 파싱
-   - 처리된 데이터를 모니터링 백엔드(MQTT, HTTP, 데이터베이스 등)로 전달
+   - 처리된 데이터를 모니터링 백엔드(HTTP, 데이터베이스 등)로 전달
 4. `ModbusHook`을 사용하여 로깅, 지연 시간 측정, 오류 카운팅을 중앙화합니다.
 
 Aoba는 `tokio` 기반으로 구축되었으므로, 마스터 API는 비동기 런타임 내에서 사용하도록 설계되었지만 편의상 간단한 블로킹 스타일의 `recv_timeout`을 제공합니다.
@@ -214,4 +214,4 @@ fn main() -> Result<()> {
 
 - 슬레이브 측 API는 `examples/api_slave`를 참조하십시오.
 - CLI 수준의 Modbus 사용법은 `docs/en/CLI_MODBUS.md`를 참조하십시오.
-- HTTP / MQTT / IPC를 통한 데이터 내보내기는 이 디렉토리의 `DATA_SOURCE_*.md` 문서를 참조하십시오.
+- HTTP / IPC를 통한 데이터 내보내기는 이 디렉토리의 `DATA_SOURCE_*.md` 문서를 참조하십시오.

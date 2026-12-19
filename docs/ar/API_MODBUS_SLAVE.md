@@ -151,5 +151,5 @@ cargo run --package api_slave -- /tmp/vcom2
 
 - واجهة برمجة تطبيقات الجهاز الرئيسي: `docs/ar/API_MODBUS_MASTER.md`؛
 - استخدام Modbus على مستوى CLI: `docs/ar/CLI_MODBUS.md`؛
-- قدرات مصدر البيانات / التصدير (HTTP، MQTT، IPC، إلخ): راجع مستندات `DATA_SOURCE_*.md` في هذا الدليل؛
+- قدرات مصدر البيانات / التصدير (HTTP، IPC، إلخ): راجع مستندات `DATA_SOURCE_*.md` في هذا الدليل؛
 - المزيد من الأمثلة الشاملة موجودة تحت دليل `examples`.

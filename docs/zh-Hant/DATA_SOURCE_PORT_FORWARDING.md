@@ -166,4 +166,3 @@
 
 - [IPC 資料來源](DATA_SOURCE_IPC.md) - 用於外部資料整合
 - [HTTP 資料來源](DATA_SOURCE_HTTP.md) - 用於基於 HTTP 的資料來源
-- [MQTT 資料來源](DATA_SOURCE_MQTT.md) - 用於 MQTT 整合

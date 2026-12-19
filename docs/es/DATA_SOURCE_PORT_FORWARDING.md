@@ -166,4 +166,3 @@ Sin embargo, ten precaución:
 
 - [Fuente de datos IPC](DATA_SOURCE_IPC.md) - Para integración de datos externos
 - [Fuente de datos HTTP](DATA_SOURCE_HTTP.md) - Para fuentes de datos basadas en HTTP
-- [Fuente de datos MQTT](DATA_SOURCE_MQTT.md) - Para integración MQTT

@@ -173,7 +173,6 @@ async fn main() -> Result<()> {
             log::info!("  Data Source Configuration:");
             log::info!("    - data_source_ipc_pipe");
             log::info!("    - data_source_http_server");
-            log::info!("    - data_source_mqtt_client");
             log::info!("    - data_source_port_forwarding");
             log::info!("    - data_source_virtual_port_slave");
             log::info!("    - data_source_virtual_port_ipc_master");
@@ -334,10 +333,6 @@ fn load_all_workflows() -> Result<std::collections::HashMap<String, Workflow>> {
     workflows.insert(
         "data_source_http_server".to_string(),
         parse_workflow(include_str!("../workflow/data_source/http_server.toml"))?,
-    );
-    workflows.insert(
-        "data_source_mqtt_client".to_string(),
-        parse_workflow(include_str!("../workflow/data_source/mqtt_client.toml"))?,
     );
     workflows.insert(
         "data_source_port_forwarding".to_string(),

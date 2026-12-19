@@ -166,4 +166,3 @@
 
 - [IPC 데이터 소스](DATA_SOURCE_IPC.md) - 외부 데이터 통합용
 - [HTTP 데이터 소스](DATA_SOURCE_HTTP.md) - HTTP 기반 데이터 소스용
-- [MQTT 데이터 소스](DATA_SOURCE_MQTT.md) - MQTT 통합용

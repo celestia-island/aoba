@@ -270,7 +270,6 @@ pub async fn wait_for_process_ready(
 fn try_read_stderr_log() -> String {
     let stderr_paths = [
         "/tmp/server_http_persist_stderr.log",
-        "/tmp/server_mqtt_persist_stderr.log",
         "/tmp/master_stderr.log",
         "/tmp/slave_stderr.log",
     ];

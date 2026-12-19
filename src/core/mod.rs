@@ -18,7 +18,7 @@ pub mod logs;
 pub mod persistence;
 pub mod runtime;
 pub mod subprocess;
-pub mod task_manager;
+pub use aoba_protocol::exec::task_manager;
 
 // Re-export commonly used types
 pub use bus::{Bus, CoreToUi, UiToCore};

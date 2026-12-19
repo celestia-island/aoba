@@ -745,12 +745,6 @@ fn jump_to_last_group() -> Result<types::cursor::ModbusDashboardCursor> {
 fn validate_data_source(source: &types::modbus::ModbusMasterDataSource) -> Result<()> {
     match source {
         types::modbus::ModbusMasterDataSource::Manual => Ok(()),
-        types::modbus::ModbusMasterDataSource::MqttServer { url } => {
-            if url.is_empty() {
-                return Ok(()); // Allow empty URL, will use placeholder
-            }
-            validate_url(url, "mqtt")
-        }
         types::modbus::ModbusMasterDataSource::HttpServer { port } => {
             if *port == 0 {
                 bail!("Port number must be between 1 and 65535");
@@ -769,20 +763,5 @@ fn validate_data_source(source: &types::modbus::ModbusMasterDataSource) -> Resul
             }
             Ok(())
         }
-    }
-}
-
-/// Validate URL format
-fn validate_url(url: &str, expected_scheme: &str) -> Result<()> {
-    let parsed = url::Url::parse(url)
-        .map_err(|_| anyhow!(lang().protocol.modbus.err_invalid_url.replace("{}", url)))?;
-    if parsed.scheme() == expected_scheme || parsed.scheme() == format!("{expected_scheme}s") {
-        Ok(())
-    } else {
-        Err(anyhow!(lang()
-            .protocol
-            .modbus
-            .err_invalid_url
-            .replace("{}", url)))
     }
 }

@@ -166,4 +166,3 @@
 
 - [IPC 数据源](DATA_SOURCE_IPC.md) - 用于外部数据集成
 - [HTTP 数据源](DATA_SOURCE_HTTP.md) - 用于基于 HTTP 的数据源
-- [MQTT 数据源](DATA_SOURCE_MQTT.md) - 用于 MQTT 集成
