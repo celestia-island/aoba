@@ -62,7 +62,7 @@ All methods are `async` — there is no blocking wrapper to thread through
 `spawn_blocking`.
 
 - `db_read(db, start, length)` / `db_write(db, start, data)` — data blocks
-- `read_area(area, db_number, start, count, transport)` / `write_area(...)` — any area
+- `read_area(area, db_number, start, element_count, transport)` / `write_area(...)` — any area
 - `read_multi_vars(&[MultiReadItem])` / `write_multi_vars(&[MultiWriteItem])` — batched
 - `ab_read` / `ab_write` (outputs), `mb_read` / `mb_write` (merkers),
   `ib_read` / `ib_write` (inputs), `tm_read` / `tm_write` (timers),

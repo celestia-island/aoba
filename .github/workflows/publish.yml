@@ -37,16 +37,24 @@ jobs:
       # The registry is eventually consistent. A fixed sleep is not a
       # resolution step — poll the sparse index until the version we just
       # published is listed, and fail loudly if it never appears.
+      #
+      # The body is materialised to a file before `grep -q` runs: with
+      # `pipefail`, an early `grep -q` match closes the pipe, curl dies with
+      # EPIPE (23), and the whole condition reads false even though the
+      # version IS listed — a false failure that would burn the full budget.
       - name: Wait for the index to list aoba-protocol
         run: |
           set -euo pipefail
           want="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="aoba-protocol") | .version')"
           echo "waiting for aoba-protocol $want in the sparse index"
+          idx="$(mktemp)"
+          trap 'rm -f "$idx"' EXIT
           for i in $(seq 1 60); do
-            if curl -fsSL -A "celestia-aoba-publish" https://index.crates.io/ao/ba/aoba-protocol \
-               | grep -q "\"vers\":\"$want\""; then
-              echo "index lists aoba-protocol $want after ~$((i*5))s"
-              exit 0
+            if curl -fsSL -A "celestia-aoba-publish" https://index.crates.io/ao/ba/aoba-protocol -o "$idx" 2>/dev/null; then
+              if grep -q "\"vers\":\"$want\"" "$idx"; then
+                echo "index lists aoba-protocol $want after ~$((i*5))s"
+                exit 0
+              fi
             fi
             sleep 5
           done
