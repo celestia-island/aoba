@@ -1,8 +1,8 @@
 //! Aoba -- Multi-protocol debugging and simulation tool for Modbus RTU
 //!
 //! This crate is the CLI/TUI front end. The protocol core (Modbus RTU, serial
-//! transports, S7) lives in [\`aoba-protocol\`]; this package re-exports it so
-//! existing \`aoba::api::\` / \`aoba::protocol::\` paths keep working downstream.
+//! transports, S7) lives in the `aoba-protocol` crate; this package re-exports
+//! it so existing `aoba::api::` / `aoba::protocol::` paths keep working downstream.
 //!
 //! ## Programmatic API
 //!

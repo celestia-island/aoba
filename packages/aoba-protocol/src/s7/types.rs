@@ -21,7 +21,7 @@ impl Default for ConnectParams {
     }
 }
 
-/// PLC run-time status returned by [`S7Client::get_plc_status`](crate::S7Client::get_plc_status).
+/// PLC run-time status returned by [`S7Client::get_plc_status`](crate::s7::S7Client::get_plc_status).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlcStatus {
     /// Status unknown or not available.
@@ -32,7 +32,7 @@ pub enum PlcStatus {
     Run = 0x08,
 }
 
-/// Result of [`S7Client::get_order_code`](crate::S7Client::get_order_code).
+/// Result of [`S7Client::get_order_code`](crate::s7::S7Client::get_order_code).
 #[derive(Debug, Clone)]
 pub struct OrderCode {
     /// The order number (e.g. `"6ES7 317-2EK14-0AB0"`).
@@ -66,7 +66,7 @@ impl std::fmt::Display for Protocol {
     }
 }
 
-/// Result of [`S7Client::get_cpu_info`](crate::S7Client::get_cpu_info).
+/// Result of [`S7Client::get_cpu_info`](crate::s7::S7Client::get_cpu_info).
 #[derive(Debug, Clone)]
 pub struct CpuInfo {
     /// Module type name (e.g. `"CPU 317-2 PN/DP"`).
@@ -83,7 +83,7 @@ pub struct CpuInfo {
     pub protocol: Protocol,
 }
 
-/// Result of [`S7Client::get_cp_info`](crate::S7Client::get_cp_info).
+/// Result of [`S7Client::get_cp_info`](crate::s7::S7Client::get_cp_info).
 #[derive(Debug, Clone)]
 pub struct CpInfo {
     /// Maximum PDU byte length.
@@ -96,7 +96,7 @@ pub struct CpInfo {
     pub max_bus_rate: u32,
 }
 
-/// Result of [`S7Client::get_protection`](crate::S7Client::get_protection).
+/// Result of [`S7Client::get_protection`](crate::s7::S7Client::get_protection).
 #[derive(Debug, Clone)]
 pub struct Protection {
     /// Protection scheme SZL number.
@@ -115,7 +115,7 @@ pub struct Protection {
 ///
 /// Passwords longer than 8 bytes are truncated; shorter passwords are
 /// space-padded to 8 bytes.  Returns an 8-byte array suitable for use
-/// with [`S7Client::set_session_password`](crate::S7Client::set_session_password).
+/// with [`S7Client::set_session_password`](crate::s7::S7Client::set_session_password).
 pub fn encrypt_password(password: &str) -> [u8; 8] {
     let bytes = password.as_bytes();
     let mut pw = [0x20u8; 8]; // space-padded
@@ -130,7 +130,7 @@ pub fn encrypt_password(password: &str) -> [u8; 8] {
     result
 }
 
-/// A module entry returned by [`S7Client::read_module_list`](crate::S7Client::read_module_list).
+/// A module entry returned by [`S7Client::read_module_list`](crate::s7::S7Client::read_module_list).
 #[derive(Debug, Clone)]
 pub struct ModuleEntry {
     /// Module type identifier.
@@ -146,7 +146,7 @@ pub struct BlockListEntry {
     pub count: u16,
 }
 
-/// Result of [`S7Client::list_blocks`](crate::S7Client::list_blocks).
+/// Result of [`S7Client::list_blocks`](crate::s7::S7Client::list_blocks).
 #[derive(Debug, Clone)]
 pub struct BlockList {
     /// Total number of blocks across all types.
@@ -369,8 +369,8 @@ pub enum BlockCmpResult {
 }
 
 /// Detailed information about a PLC block, returned by
-/// [`S7Client::get_ag_block_info`](crate::S7Client::get_ag_block_info) and
-/// [`S7Client::get_pg_block_info`](crate::S7Client::get_pg_block_info).
+/// [`S7Client::get_ag_block_info`](crate::s7::S7Client::get_ag_block_info) and
+/// [`S7Client::get_pg_block_info`](crate::s7::S7Client::get_pg_block_info).
 #[derive(Debug, Clone)]
 pub struct BlockInfo {
     pub block_type: u16,

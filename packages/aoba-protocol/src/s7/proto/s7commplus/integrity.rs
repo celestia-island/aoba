@@ -17,7 +17,7 @@ fn compute_digest(data: &[u8], key: &[u8]) -> [u8; DIGEST_LEN] {
     out
 }
 
-/// Append V1/V2 integrity tail to `buf`: [VLQ(id)][0x20][32 digest bytes].
+/// Append V1/V2 integrity tail to `buf`: `VLQ(id)`, then `0x20`, then 32 digest bytes.
 /// The digest covers all bytes in `buf` before this call.
 pub fn append_integrity_v1v2(
     buf: &mut BytesMut,

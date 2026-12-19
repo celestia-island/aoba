@@ -36,7 +36,9 @@ pub(crate) fn verify_response_crc(frame: &[u8]) -> Result<()> {
     }
     Ok(())
 }
+/// Coil value encoding for an ON coil in a Write Coils request.
 pub const MODBUS_COIL_ON: u16 = 0xFF00;
+/// Coil value encoding for an OFF coil in a Write Coils request.
 pub const MODBUS_COIL_OFF: u16 = 0x0000;
 
 use crate::protocol::status::types::modbus::{ModbusResponse, RegisterMode, ResponseRegisterMode};
@@ -565,6 +567,14 @@ pub fn master_write_coils(
     Ok(request_frame)
 }
 
+/// Reads `length` consecutive values starting at `start_addr` from a slave-side
+/// Modbus storage in the given register mode (coils and discrete inputs are
+/// widened to `0`/`1`).
+///
+/// # Errors
+///
+/// Returns the underlying rmodbus error when an address falls outside the
+/// storage's register file.
 pub fn extract_values_from_storage(
     storage: &Arc<Mutex<rmodbus::server::storage::ModbusStorageSmall>>,
     start_addr: u16,

@@ -1148,8 +1148,8 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> S7Client<T> {
 
     /// Read the current PLC status via SZL 0x0424.
     ///
-    /// Returns one of [`PlcStatus::Run`], [`PlcStatus::Stop`], or
-    /// [`PlcStatus::Unknown`].
+    /// Returns one of [`crate::s7::types::PlcStatus::Run`], [`crate::s7::types::PlcStatus::Stop`], or
+    /// [`crate::s7::types::PlcStatus::Unknown`].
     pub async fn get_plc_status(&self) -> Result<crate::s7::types::PlcStatus> {
         let payload = self.read_szl_payload(0x0424, 0x0000).await?;
         // SZL 0x0424 response layout (after stripping 4-byte data envelope):
@@ -1981,7 +1981,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> S7Client<T> {
     /// Upload a PLC block via S7 PI-Upload (function 0x1D).
     ///
     /// Returns the raw block bytes in Diagra format (20-byte header + payload).
-    /// Use [`BlockData::from_bytes`] to parse the result.
+    /// Use [`crate::s7::types::BlockData::from_bytes`] to parse the result.
     pub async fn upload(&self, block_type: u8, block_number: u16) -> Result<Vec<u8>> {
         let mut inner = self.inner.lock().await;
         let pdu_ref = Self::next_pdu_ref(&mut inner);
@@ -2178,7 +2178,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> S7Client<T> {
     /// Download a block to the PLC (S7 function 0x1E).
     ///
     /// `data` should be in Diagra format (20-byte header + payload, as returned by
-    /// [`upload`](Self::upload) or built via [`BlockData::to_bytes`]).
+    /// [`upload`](Self::upload) or built via [`crate::s7::types::BlockData::to_bytes`]).
     pub async fn download(&self, block_type: u8, block_number: u16, data: &[u8]) -> Result<()> {
         let total_len = data.len() as u32;
         let mut inner = self.inner.lock().await;
