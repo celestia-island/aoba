@@ -6,7 +6,7 @@
 //!
 //! ## Programmatic API
 //!
-//! Embedders that only need Modbus should depend on \`aoba-protocol\` directly:
+//! Embedders that only need Modbus should depend on `aoba-protocol` directly:
 //! it carries no terminal UI and no argument parsing.
 //!
 //! ```rust,no_run
