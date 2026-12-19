@@ -26,15 +26,6 @@
 //! }
 //! ```
 
-/// Every protocol-side module stays reachable through the crate root, so embedders
-/// keep `aoba::api::…` / `aoba::exec::…` / `aoba::protocol::…` / `aoba::utils::…`
-/// without naming `aoba-protocol` themselves.
-///
-/// ```
-/// use aoba::{api, exec, protocol, utils};
-/// ```
-pub use aoba_protocol::{api, exec, protocol, utils};
-
 #[doc(hidden)]
 pub mod boot;
 #[doc(hidden)]
@@ -43,6 +34,15 @@ pub mod cli;
 pub mod core;
 #[doc(hidden)]
 pub mod tui;
+
+/// Every protocol-side module stays reachable through the crate root, so embedders
+/// keep `aoba::api::…` / `aoba::exec::…` / `aoba::protocol::…` / `aoba::utils::…`
+/// without naming `aoba-protocol` themselves.
+///
+/// ```
+/// use aoba::{api, exec, protocol, utils};
+/// ```
+pub use aoba_protocol::{api, exec, protocol, utils};
 
 pub use api::*;
 

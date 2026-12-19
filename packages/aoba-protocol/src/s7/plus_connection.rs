@@ -1,11 +1,16 @@
 use bytes::{Bytes, BytesMut};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-use crate::s7::proto::s7commplus::frame::{S7PlusFrame, Version};
-use crate::s7::proto::s7commplus::session::{CreateObjectRequest, CreateObjectResponse};
-use crate::s7::proto::tpkt::TpktFrame;
-
-use crate::s7::error::Error;
+use crate::s7::{
+    error::Error,
+    proto::{
+        s7commplus::{
+            frame::{S7PlusFrame, Version},
+            session::{CreateObjectRequest, CreateObjectResponse},
+        },
+        tpkt::TpktFrame,
+    },
+};
 
 /// Result of a successful S7CommPlus CreateObject handshake.
 #[derive(Debug)]

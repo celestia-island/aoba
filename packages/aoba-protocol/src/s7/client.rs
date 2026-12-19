@@ -1,24 +1,27 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::net::SocketAddr;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::sync::Mutex;
-
-use crate::s7::proto::{
-    cotp::CotpPdu,
-    s7::{
-        clock::PlcDateTime,
-        header::{Area, PduType, S7Header, TransportSize},
-        read_var::{AddressItem, ReadVarRequest, ReadVarResponse},
-        szl::{SzlRequest, SzlResponse},
-        write_var::{WriteItem, WriteVarRequest, WriteVarResponse},
-    },
-    tpkt::TpktFrame,
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    sync::Mutex,
 };
 
 use crate::s7::{
-    connection::{connect, Connection},
-    error::{Error, Result},
-    types::ConnectParams,
+    proto::{
+        cotp::CotpPdu,
+        s7::{
+            clock::PlcDateTime,
+            header::{Area, PduType, S7Header, TransportSize},
+            read_var::{AddressItem, ReadVarRequest, ReadVarResponse},
+            szl::{SzlRequest, SzlResponse},
+            write_var::{WriteItem, WriteVarRequest, WriteVarResponse},
+        },
+        tpkt::TpktFrame,
+    },
+    {
+        connection::{connect, Connection},
+        error::{Error, Result},
+        types::ConnectParams,
+    },
 };
 
 /// A single item in a `read_multi_vars` request.

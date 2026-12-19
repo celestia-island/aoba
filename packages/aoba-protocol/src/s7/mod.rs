@@ -23,45 +23,41 @@ pub mod client;
 pub mod connection;
 pub mod data_type;
 pub mod error;
-pub mod pool;
-pub mod proto;
-pub mod tag;
-pub mod transport;
-pub mod types;
-pub mod udp;
-
 #[cfg(feature = "s7-plus")]
 pub mod plus_client;
 #[cfg(feature = "s7-plus")]
 pub mod plus_connection;
+pub mod pool;
+pub mod proto;
 #[cfg(feature = "s7-server")]
 pub mod server;
+pub mod tag;
 #[cfg(feature = "s7-plus")]
 pub mod tls;
+pub mod transport;
+pub mod types;
+pub mod udp;
 
 pub use client::{MultiReadItem, MultiWriteItem, S7Client};
 pub use data_type::S7DataType;
 pub use error::{Error, Result};
+#[cfg(feature = "s7-plus")]
+pub use plus_client::S7PlusClient;
+#[cfg(feature = "s7-plus")]
+pub use plus_connection::{plus_connect, PlusConnection};
 pub use pool::{PoolConfig, PooledClient, S7Pool};
-pub use proto::s7::clock::PlcDateTime;
-pub use proto::ProtoError;
+pub use proto::{s7::clock::PlcDateTime, ProtoError};
+#[cfg(feature = "s7-server")]
+pub use server::{DataStore, S7Server};
 pub use tag::{parse_tag, TagAddress};
+#[cfg(feature = "s7-plus")]
+pub use tls::{tls_connect, TlsStream};
 pub use types::{
     block_type_name, encrypt_password, BlockAttributes, BlockCmpResult, BlockData, BlockInfo,
     BlockList, BlockListEntry, BlockType, ConnectParams, CpInfo, CpuInfo, ModuleEntry, OrderCode,
     PlcStatus, Protection, Protocol,
 };
 pub use udp::UdpTransport;
-
-#[cfg(feature = "s7-plus")]
-pub use plus_client::S7PlusClient;
-#[cfg(feature = "s7-plus")]
-pub use plus_connection::{plus_connect, PlusConnection};
-#[cfg(feature = "s7-plus")]
-pub use tls::{tls_connect, TlsStream};
-
-#[cfg(feature = "s7-server")]
-pub use server::{DataStore, S7Server};
 
 /// S7 area constants (from `rust7`, kept for API compatibility with embedders).
 pub const S7_AREA_PE: u8 = 0x81;

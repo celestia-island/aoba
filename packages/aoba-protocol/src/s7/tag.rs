@@ -1,6 +1,7 @@
-use crate::s7::proto::s7::header::{Area, TransportSize};
-
-use crate::s7::error::{Error, Result};
+use crate::s7::{
+    error::{Error, Result},
+    proto::s7::header::{Area, TransportSize},
+};
 
 #[derive(Debug, Clone)]
 pub struct TagAddress {

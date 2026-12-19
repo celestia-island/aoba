@@ -1,5 +1,6 @@
-use crate::s7::proto::error::ProtoError;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+
+use crate::s7::proto::error::ProtoError;
 
 const MAGIC: u8 = 0x72;
 const HEADER_LEN: usize = 4;

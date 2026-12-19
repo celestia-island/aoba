@@ -1,20 +1,27 @@
 use bytes::{Bytes, BytesMut};
 use std::net::SocketAddr;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::sync::Mutex;
-
-use crate::s7::proto::s7commplus::data::DataArea;
-use crate::s7::proto::s7commplus::frame::{S7PlusFrame, Version};
-use crate::s7::proto::s7commplus::multivar::{
-    GetMultiVarRequest, GetMultiVarResponse, SetMultiVarRequest, SetVarItem, VarSpec,
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    sync::Mutex,
 };
-use crate::s7::proto::s7commplus::session::{FC_DELETE_OBJECT, OPCODE_REQUEST};
-use crate::s7::proto::tpkt::TpktFrame;
 
-use crate::s7::error::Error;
-use crate::s7::plus_connection::{plus_connect, PlusConnection};
-use crate::s7::tls::{tls_connect, TlsStream};
-use crate::s7::transport::TcpTransport;
+use crate::s7::{
+    error::Error,
+    plus_connection::{plus_connect, PlusConnection},
+    proto::{
+        s7commplus::{
+            data::DataArea,
+            frame::{S7PlusFrame, Version},
+            multivar::{
+                GetMultiVarRequest, GetMultiVarResponse, SetMultiVarRequest, SetVarItem, VarSpec,
+            },
+            session::{FC_DELETE_OBJECT, OPCODE_REQUEST},
+        },
+        tpkt::TpktFrame,
+    },
+    tls::{tls_connect, TlsStream},
+    transport::TcpTransport,
+};
 
 /// Inner mutable state for an `S7PlusClient`.
 pub(crate) struct PlusInner<T> {

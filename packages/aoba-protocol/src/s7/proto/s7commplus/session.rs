@@ -1,6 +1,6 @@
-use crate::s7::proto::error::ProtoError;
-use crate::s7::proto::s7commplus::data::DataArea;
 use bytes::{Bytes, BytesMut};
+
+use crate::s7::proto::{error::ProtoError, s7commplus::data::DataArea};
 
 pub const FC_CREATE_OBJECT: u16 = 0x04CA;
 pub const FC_DELETE_OBJECT: u16 = 0x04D4;

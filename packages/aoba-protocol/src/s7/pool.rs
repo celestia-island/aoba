@@ -1,14 +1,12 @@
-use std::collections::VecDeque;
-use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-
+use std::{
+    collections::VecDeque,
+    net::SocketAddr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::s7::client::S7Client;
-use crate::s7::error::Error;
-use crate::s7::transport::TcpTransport;
-use crate::s7::types::ConnectParams;
+use crate::s7::{client::S7Client, error::Error, transport::TcpTransport, types::ConnectParams};
 
 /// Configuration for `S7Pool`.
 #[derive(Debug, Clone)]

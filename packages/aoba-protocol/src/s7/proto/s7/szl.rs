@@ -1,5 +1,6 @@
-use crate::s7::proto::error::ProtoError;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+
+use crate::s7::proto::error::ProtoError;
 
 #[derive(Debug, Clone)]
 pub struct SzlRequest {
