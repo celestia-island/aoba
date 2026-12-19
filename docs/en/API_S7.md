@@ -86,9 +86,44 @@ return the exact byte range requested or an error; the Modbus parser returns
 response raises a structured quality warning instead of a silently short
 value list.
 
+## Test fixture: an in-process S7 PLC
+
+Behind the `s7-server` feature the crate also carries a small S7comm **server** —
+a PLC simulator for tests. It binds on an ephemeral port, speaks the same
+TPKT/COTP/S7 handshake, and serves a `DataStore` you can read and write through
+the ordinary client. It pulls nothing extra: it compiles against the in-tree
+client, so a test graph never needs the published `snap7-server` (whose own
+dependency on `snap7-client` drags `aws-lc-rs` into every test build).
+
+```toml
+[dev-dependencies]
+aoba-protocol = { version = "0.2", features = ["s7-server"] }
+```
+
+```rust,no_run
+use aoba_protocol::s7::{ConnectParams, DataStore, S7Client, S7Server};
+
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
+let store = DataStore::new();
+store.register_area(0x84, 256); // data block area, 256 bytes
+let server = S7Server::start_to("127.0.0.1:0", 4).await?;
+let addr = server.local_addr()?;
+tokio::spawn(server.serve(store));
+
+let client = S7Client::connect(addr, ConnectParams::default()).await?;
+client.db_write(1, 0, &[0x12, 0x34]).await?;
+assert_eq!(client.db_read(1, 0, 2).await?.to_vec(), vec![0x12, 0x34]);
+# Ok(())
+# }
+```
+
+`S7Server` also exposes the knobs a block-operation test needs — `set_cpu_status`,
+`lock_area` / `unlock_area`, and the event queue (`clear_events`, `pick_event`).
+
 ## Licence and provenance
 
-The `s7` module is derived from [`snap7-client`](https://github.com/cool0looc/rs-snap7)
+Both halves of the `s7` module — the client and the `s7-server` fixture — are
+derived from [`snap7-client` and `snap7-server`](https://github.com/cool0looc/rs-snap7)
 0.1.7 (MIT). The upstream licence text is preserved verbatim in
-`packages/aoba-protocol/LICENSE-MIT-snap7-client`, and the crate itself is
+`packages/aoba-protocol/LICENSE-MIT-rs-snap7`, and the crate itself is
 distributed under SySL-1.0.

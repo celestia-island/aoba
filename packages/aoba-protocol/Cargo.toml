@@ -16,6 +16,7 @@ path = "src/lib.rs"
 default = []
 async-serial = ["dep:tokio-serial"]
 s7-plus = ["dep:tokio-rustls", "dep:webpki-roots", "dep:hmac", "dep:sha2"]
+s7-server = []
 
 [dependencies]
 
