@@ -151,5 +151,5 @@ You can pair this with the master example or Aoba CLI/TUI for testing:
 
 - Master‑side API: `docs/en/API_MODBUS_MASTER.md`;
 - CLI‑level Modbus usage: `docs/en/CLI_MODBUS.md`;
-- Data source / export capabilities (HTTP, MQTT, IPC, etc.): see the `DATA_SOURCE_*.md` documents in this directory;
+- Data source / export capabilities (HTTP, IPC, etc.): see the `DATA_SOURCE_*.md` documents in this directory;
 - More end‑to‑end examples live under the `examples` directory.

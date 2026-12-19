@@ -72,7 +72,7 @@ fn main() -> Result<()> {
 
 - 记录每次成功的 Modbus 响应（便于追溯）
 - 统计错误和超时次数，触发告警
-- 将数据推送到外部系统（MQTT、HTTP、数据库等）
+- 将数据推送到外部系统（HTTP、数据库等）
 
 `ModbusHook` trait 提供了统一的插桩入口：
 
@@ -126,7 +126,7 @@ fn main() -> Result<()> {
 你可以注册多个 Hook，例如：
 
 - 一个负责写日志；
-- 一个负责将数据转成 JSON 并推送到 MQTT；
+- 一个负责将数据转成 JSON 并推送到上游服务；
 - 一个负责统计错误率并触发告警。
 
 ---
@@ -144,7 +144,7 @@ fn main() -> Result<()> {
 3. **在 Tokio 运行时中为每个主站起一个任务**：
    - 在任务中使用 `recv_timeout` 轮询数据；
    - 将 `ModbusResponse::values` 按协议文档换算为工程量，写入内存共享状态或通道；
-   - 再由其他任务负责数据汇聚（MQTT/HTTP 上报、历史记录等）。
+   - 再由其他任务负责数据汇聚（HTTP 上报、历史记录等）。
 4. **通过 Hook 统一监控健康度**：
    - 在 `on_error` 中维护错误计数；
    - 如果连续错误超过阈值（如 10 次），更新全局“设备离线”状态；
@@ -189,7 +189,7 @@ cargo run --package api_master -- /tmp/vcom1
 
 1. 先用 Aoba CLI/TUI 或 `examples/modbus_slave` 搭一个从站仿真；
 2. 再运行 `api_master`，确认 Modbus 配置和协议映射都正确；
-3. 在此基础上，将示例代码中的采集逻辑改造成自己的业务服务（写数据库、推 MQTT 等）。
+3. 在此基础上，将示例代码中的采集逻辑改造成自己的业务服务（写数据库、推送到上游服务等）。
 
 ---
 
@@ -248,5 +248,5 @@ fn main() -> Result<()> {
 
 - 从站侧 API 使用示例：`examples/api_slave`；
 - CLI 级别的 Modbus 使用说明：`docs/zh-Hans/CLI_MODBUS.md`；
-- HTTP / MQTT / IPC 等数据源对接文档：同目录下 `DATA_SOURCE_*.md`；
+- HTTP / IPC 等数据源对接文档：同目录下 `DATA_SOURCE_*.md`；
 - 若要结合 TUI 做 E2E 测试，请参考 `examples/tui_e2e` 及根目录下 `CLAUDE.md` 中关于 IPC 与状态监控的介绍。

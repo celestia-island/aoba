@@ -35,7 +35,7 @@ Outil de debogage et de simulation multi-protocole pour Modbus RTU, compatible a
 - Debogage et simulation Modbus RTU (maitre/esclave) ; prend en charge quatre types de registres : holding, input, coils et discrete.
 - CLI complet : decouverte et verification de ports (`--list-ports` / `--check-port`), operations maitre/esclave (`--master-provide` / `--slave-listen`) et modes persistants (`--*-persist`). Sorties en JSON/JSONL adaptees aux scripts et au CI.
 - TUI interactif : configuration des ports, stations et registres via l'interface terminal ; prise en charge de la sauvegarde/chargement (`Ctrl+S` sauvegarde et active automatiquement les ports) et integration IPC avec CLI pour les tests et l'automatisation.
-- Multiples sources de donnees et protocoles : ports serie physiques/virtuels (geres via `socat`), HTTP, MQTT, IPC (sockets Unix / tubes nommes), fichiers et FIFOs.
+- Multiples sources de donnees et protocoles : ports serie physiques/virtuels (geres via `socat`), HTTP, IPC (sockets Unix / tubes nommes), fichiers et FIFOs.
 - Redirection de ports : configuration des ports source et destination dans le TUI pour la replication, la surveillance ou le pontage des donnees.
 - Mode demon : execution sans interface en utilisant une configuration TUI sauvegardee pour demarrer tous les ports/stations configures (adapte aux deploiements embarques/CI).
 - Outils de port virtuel et de test : inclut `scripts/socat_init.py` pour les ports serie virtuels et des tests d'exemple dans `examples/cli_e2e` et `examples/tui_e2e`.
@@ -60,7 +60,6 @@ Outil de debogage et de simulation multi-protocole pour Modbus RTU, compatible a
 - [CLI Modbus](CLI_MODBUS.md)
 - [Source de donnees HTTP](DATA_SOURCE_HTTP.md)
 - [Source de donnees IPC](DATA_SOURCE_IPC.md)
-- [Source de donnees MQTT](DATA_SOURCE_MQTT.md)
 - [Redirection de ports](DATA_SOURCE_PORT_FORWARDING.md)
 
 ## Langues

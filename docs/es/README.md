@@ -35,7 +35,7 @@ Herramienta de depuracion y simulacion multiprotocolo para Modbus RTU, compatibl
 - Depuracion y simulacion de Modbus RTU (maestro/esclavo); compatible con cuatro tipos de registros: holding, input, coils y discrete.
 - CLI completo: descubrimiento y verificacion de puertos (`--list-ports` / `--check-port`), operaciones maestro/esclavo (`--master-provide` / `--slave-listen`) y modos persistentes (`--*-persist`). Salidas en JSON/JSONL aptas para scripts y CI.
 - TUI interactivo: configuracion de puertos, estaciones y registros mediante interfaz de terminal; soporte para guardar/cargar (`Ctrl+S` guarda y activa puertos automaticamente) e integracion IPC con CLI para pruebas y automatizacion.
-- Multiples fuentes de datos y protocolos: puertos serie fisicos/virtuales (gestionados via `socat`), HTTP, MQTT, IPC (sockets Unix / tuberias con nombre), archivos y FIFOs.
+- Multiples fuentes de datos y protocolos: puertos serie fisicos/virtuales (gestionados via `socat`), HTTP, IPC (sockets Unix / tuberias con nombre), archivos y FIFOs.
 - Reenvio de puertos: configuracion de puertos de origen y destino dentro del TUI para replicacion de datos, monitoreo o puenteo.
 - Modo demonio: ejecucion sin interfaz usando una configuracion TUI guardada para iniciar todos los puertos/estaciones configurados (apto para despliegues embebidos/CI).
 - Herramientas de puerto virtual y pruebas: incluye `scripts/socat_init.py` para puertos serie virtuales y pruebas de ejemplo en `examples/cli_e2e` y `examples/tui_e2e`.
@@ -60,7 +60,6 @@ Herramienta de depuracion y simulacion multiprotocolo para Modbus RTU, compatibl
 - [CLI Modbus](CLI_MODBUS.md)
 - [Fuente de datos HTTP](DATA_SOURCE_HTTP.md)
 - [Fuente de datos IPC](DATA_SOURCE_IPC.md)
-- [Fuente de datos MQTT](DATA_SOURCE_MQTT.md)
 - [Reenvio de puertos](DATA_SOURCE_PORT_FORWARDING.md)
 
 ## Idiomas

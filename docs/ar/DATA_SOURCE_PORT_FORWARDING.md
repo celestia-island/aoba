@@ -166,4 +166,3 @@
 
 - [مصدر بيانات IPC](DATA_SOURCE_IPC.md) - لتكامل البيانات الخارجية
 - [مصدر بيانات HTTP](DATA_SOURCE_HTTP.md) - لمصادر البيانات القائمة على HTTP
-- [مصدر بيانات MQTT](DATA_SOURCE_MQTT.md) - لتكامل MQTT

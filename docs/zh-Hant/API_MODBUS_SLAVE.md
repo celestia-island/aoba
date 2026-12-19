@@ -154,5 +154,5 @@ cargo run --package api_slave -- /tmp/vcom2
 
 - 主站側 API 使用範例：`docs/zh-Hans/API_MODBUS_MASTER.md`；
 - CLI 等級 Modbus 使用說明：`docs/zh-Hans/CLI_MODBUS.md`；
-- 資料來源/資料出口能力（HTTP、MQTT、IPC 等）：同目錄下 `DATA_SOURCE_*.md` 文件；
+- 資料來源/資料出口能力（HTTP、IPC 等）：同目錄下 `DATA_SOURCE_*.md` 文件；
 - 更多綜合範例可參考 `examples` 目錄中的其他子專案。
