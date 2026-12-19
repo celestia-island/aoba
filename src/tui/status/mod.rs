@@ -354,7 +354,9 @@ pub mod serializable {
     }
 
     fn convert_station(station: &TuiModbusStation) -> Result<ModbusRegisterItem> {
-        let register_mode = RegisterMode::try_from(station.register_type.as_str())
+        let register_mode = station
+            .register_type
+            .parse::<RegisterMode>()
             .map_err(|()| anyhow!("Unsupported register type: {}", station.register_type))?;
 
         let register_length = u16::try_from(station.register_count).map_err(|_| {

@@ -1,6 +1,6 @@
 #![allow(clippy::wildcard_enum_match_arm)]
 use serde::{Deserialize, Serialize};
-use std::{convert::TryFrom, fmt};
+use std::fmt;
 use strum::{EnumIter, FromRepr};
 
 use crate::utils::i18n::lang;
@@ -293,10 +293,10 @@ impl RegisterMode {
     // direct casts where needed (e.g. `as u8` / `as usize`).
 }
 
-impl TryFrom<&str> for RegisterMode {
-    type Error = ();
+impl std::str::FromStr for RegisterMode {
+    type Err = ();
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if value.eq_ignore_ascii_case("holding") || value.eq_ignore_ascii_case("holdings") {
             Ok(Self::Holding)
         } else if value.eq_ignore_ascii_case("input") || value.eq_ignore_ascii_case("inputs") {
