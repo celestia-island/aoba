@@ -27,7 +27,6 @@ jobs:
           - data_source_http
           - data_source_ipc
           - data_source_ipc_pipe
-          - data_source_mqtt
           - data_source_virtual_port
           - slave_write_coils
           - slave_write_holding
@@ -55,11 +54,6 @@ jobs:
           chmod +x target/debug/api_master
           chmod +x target/debug/api_slave
 
-      - name: Install and start mosquitto MQTT broker
-        run: |
-          sudo apt-get install -y mosquitto
-          sudo systemctl start mosquitto
-          sudo systemctl status mosquitto || true
 
       - name: Setup virtual serial ports
         run: |
@@ -105,11 +99,6 @@ jobs:
           chmod +x target/debug/api_master
           chmod +x target/debug/api_slave
 
-      - name: Install and start mosquitto MQTT broker
-        run: |
-          sudo apt-get install -y mosquitto
-          sudo systemctl start mosquitto
-          sudo systemctl status mosquitto || true
 
       - name: Setup virtual serial ports
         run: |

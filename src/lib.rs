@@ -39,3 +39,14 @@ pub mod core;
 pub mod tui;
 
 pub use api::*;
+
+#[cfg(all(test, feature = "async-serial"))]
+mod async_serial_feature_pin {
+    // Pins the feature forwarding: the root `async-serial` feature must reach
+    // `aoba-protocol/async-serial`, or the module is configured out and every
+    // downstream `aoba::api::async_serial::AsyncSerialPort` import breaks.
+    #[test]
+    fn root_feature_reaches_the_protocol_module() {
+        let _ = crate::api::async_serial::AsyncSerialPort::open;
+    }
+}

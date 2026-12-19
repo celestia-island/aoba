@@ -129,7 +129,6 @@ serde.workspace = true
 serde_json.workspace = true
 serialport.workspace = true
 strum.workspace = true
-tokio-serial = { workspace = true, optional = true }
 tokio.workspace = true
 toml.workspace = true
 unicode-width.workspace = true
@@ -138,7 +137,8 @@ uuid.workspace = true
 yuuka.workspace = true
 [features]
 default = []
-async-serial = ["dep:tokio-serial"]
+# Forwards to the protocol crate: `aoba::api::async_serial` lives there now.
+async-serial = ["aoba-protocol/async-serial"]
 
 [build-dependencies]
 

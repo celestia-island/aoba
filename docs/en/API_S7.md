@@ -72,7 +72,7 @@ All methods are `async` — there is no blocking wrapper to thread through
 ## Block and PLC operations
 
 - `list_blocks` / `list_blocks_of_type` / `upload_all_blocks`
-- `download_block` / `create_db` / `delete_block`
+- `download` (write a compiled block to the PLC) / `create_db` / `delete_block`
 - `plc_stop` / `plc_hot_start` / `plc_cold_start`
 - `get_plc_status` / `get_cpu_info` / `get_order_code` / `memory_reset`
 

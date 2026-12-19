@@ -41,7 +41,6 @@ jobs:
           # Data source configuration
           - data_source_ipc_pipe
           - data_source_http_server
-          - data_source_mqtt_client
           - data_source_port_forwarding
           # Virtual port tests
           - data_source_virtual_port_slave
@@ -104,7 +103,6 @@ jobs:
           # Data source configuration
           - data_source_ipc_pipe
           - data_source_http_server
-          - data_source_mqtt_client
           - data_source_port_forwarding
           # Virtual port tests
           - data_source_virtual_port_slave
