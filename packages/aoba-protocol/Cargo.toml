@@ -1,0 +1,46 @@
+[package]
+name = "aoba-protocol"
+description = "Modbus RTU, serial transports, and S7 protocol core for aoba"
+repository.workspace = true
+license.workspace = true
+authors.workspace = true
+version.workspace = true
+edition.workspace = true
+exclude.workspace = true
+
+[lib]
+name = "aoba_protocol"
+path = "src/lib.rs"
+
+[features]
+default = []
+async-serial = ["dep:tokio-serial"]
+
+[dependencies]
+
+anyhow.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+flume.workspace = true
+hare.workspace = true
+interprocess.workspace = true
+log.workspace = true
+once_cell.workspace = true
+parking_lot.workspace = true
+postcard.workspace = true
+rmodbus.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serialport.workspace = true
+strum.workspace = true
+thiserror.workspace = true
+tokio-serial = { workspace = true, optional = true }
+tokio.workspace = true
+toml.workspace = true
+uuid.workspace = true
+whoami.workspace = true
+yuuka.workspace = true
+
+[dev-dependencies]
+
+tokio = { workspace = true }

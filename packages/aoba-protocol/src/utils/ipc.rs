@@ -17,7 +17,7 @@ use interprocess::local_socket::{
 use super::{
     E2EToTuiMessage, IpcChannelId, TuiToE2EMessage, CONNECT_RETRY_INTERVAL, CONNECT_TIMEOUT,
 };
-use crate::core::task_manager::spawn_blocking_task;
+use crate::exec::task_manager::spawn_blocking_task;
 
 const LEN_PREFIX_SIZE: usize = 8;
 

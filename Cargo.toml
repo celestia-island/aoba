@@ -24,7 +24,7 @@ pkg-fmt = "zip"
 pkg-fmt = "zip"
 
 [workspace]
-members = [".", "examples/*"]
+members = [".", "packages/*", "examples/*"]
 default-members = ["."]
 resolver = "2"
 
@@ -115,6 +115,8 @@ uuid = { version = "^1", features = [
 whoami = "^2"
 [dependencies]
 
+aoba-protocol = { path = "packages/aoba-protocol", version = "0.2.2" }
+
 anyhow.workspace = true
 axum.workspace = true
 bytes.workspace = true
@@ -132,24 +134,17 @@ parking_lot.workspace = true
 postcard.workspace = true
 ratatui.workspace = true
 rmodbus.workspace = true
-# hare — family protocol hub (no_std bridge; modbus codec layer adopted 2026-10-22)
-hare.workspace = true
 rumqttc.workspace = true
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serialport.workspace = true
 strum.workspace = true
-thiserror.workspace = true
 tokio-serial = { workspace = true, optional = true }
 tokio.workspace = true
-tokio-rustls.workspace = true
 toml.workspace = true
 unicode-width.workspace = true
-ureq.workspace = true
 url.workspace = true
 uuid.workspace = true
-whoami.workspace = true
 yuuka.workspace = true
 [features]
 default = []

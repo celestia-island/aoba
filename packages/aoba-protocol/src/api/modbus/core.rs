@@ -36,8 +36,8 @@ pub(crate) fn verify_response_crc(frame: &[u8]) -> Result<()> {
     }
     Ok(())
 }
-pub(crate) const MODBUS_COIL_ON: u16 = 0xFF00;
-pub(crate) const MODBUS_COIL_OFF: u16 = 0x0000;
+pub const MODBUS_COIL_ON: u16 = 0xFF00;
+pub const MODBUS_COIL_OFF: u16 = 0x0000;
 
 use crate::protocol::status::types::modbus::{ModbusResponse, RegisterMode, ResponseRegisterMode};
 
@@ -481,7 +481,7 @@ pub fn master_write_coils(
     Ok(request_frame)
 }
 
-pub(crate) fn extract_values_from_storage(
+pub fn extract_values_from_storage(
     storage: &Arc<Mutex<rmodbus::server::storage::ModbusStorageSmall>>,
     start_addr: u16,
     length: u16,
@@ -769,8 +769,8 @@ pub(super) fn execute_single_poll_internal(
 /// // use flume::unbounded;
 /// // use std::sync::Arc;
 /// // use parking_lot::Mutex;
-/// // use aoba::api::modbus::core::{master_poll_loop, MasterPollParams};
-/// // use aoba::protocol::status::types::modbus::RegisterMode;
+/// // use aoba_protocol::api::modbus::core::{master_poll_loop, MasterPollParams};
+/// // use aoba_protocol::protocol::status::types::modbus::RegisterMode;
 /// //
 /// // let (response_tx, response_rx) = unbounded();
 /// // let (control_tx, control_rx) = unbounded();
@@ -1109,8 +1109,8 @@ pub fn master_poll_loop(params: &MasterPollParams) -> Result<()> {
 ///
 /// ```rust,ignore
 /// // Example usage (requires open serial port):
-/// // use aoba::api::modbus::core::master_poll_once_and_stop;
-/// // use aoba::protocol::status::types::modbus::RegisterMode;
+/// // use aoba_protocol::api::modbus::core::master_poll_once_and_stop;
+/// // use aoba_protocol::protocol::status::types::modbus::RegisterMode;
 /// // use std::sync::Arc;
 /// // use parking_lot::Mutex;
 /// //

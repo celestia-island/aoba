@@ -52,7 +52,7 @@ impl ModbusSlave {
         let (sender, receiver) = flume::unbounded();
         let (stop_tx, stop_rx) = flume::bounded::<()>(1);
 
-        let handle = crate::core::task_manager::spawn_task(async move {
+        let handle = crate::exec::task_manager::spawn_task(async move {
             run_slave_loop(config, hooks, sender, Some(stop_rx)).await
         });
 
@@ -115,7 +115,7 @@ impl ModbusSlave {
 /// # Example
 ///
 /// ```no_run
-/// use aoba::api::modbus::ModbusSlaveIterator;
+/// use aoba_protocol::api::modbus::ModbusSlaveIterator;
 ///
 /// let slave_iter = ModbusSlaveIterator::new("COM2", 57600, 19, 0x10, 33)?;
 ///
@@ -472,7 +472,7 @@ impl ModbusSlaveIterator {
     /// # Example
     ///
     /// ```no_run
-    /// # use aoba::api::modbus::ModbusSlaveIterator;
+    /// # use aoba_protocol::api::modbus::ModbusSlaveIterator;
     /// let mut slave = ModbusSlaveIterator::new("COM2", 57600, 19, 0x10, 33)?;
     ///
     /// // Set coils 0x01: bit pattern for valves
@@ -546,7 +546,7 @@ impl ModbusSlaveIterator {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba::api::modbus::ModbusSlaveIterator;
+    /// use aoba_protocol::api::modbus::ModbusSlaveIterator;
     ///
     /// let slave = ModbusSlaveIterator::new("COM2", 57600, 19, 0x10, 33)?;
     ///

@@ -9,7 +9,7 @@
 //! # Example
 //!
 //! ```rust,no_run
-//! use aoba::api::async_serial::AsyncSerialPort;
+//! use aoba_protocol::api::async_serial::AsyncSerialPort;
 //! use std::time::Duration;
 //! use tokio::io::{AsyncReadExt, AsyncWriteExt};
 //!

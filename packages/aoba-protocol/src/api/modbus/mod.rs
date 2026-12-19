@@ -31,10 +31,9 @@ pub use slave::{ModbusSlave, ModbusSlaveIterator, TryIterator};
 // Re-export core functions for custom implementations
 pub use core::{master_poll_loop, master_poll_once_and_stop, slave_process_one_request};
 
-// Re-export CLI default handlers (flume-based implementations)
-pub use crate::cli::modbus::handlers::{
-    FlumeHandlerControl, FlumeMasterHandler, FlumeSlaveHandler,
-};
+// Re-export the flume-based default handlers (moved here with the protocol core)
+pub mod handlers;
+pub use handlers::{FlumeHandlerControl, FlumeMasterHandler, FlumeSlaveHandler};
 
 // Define the configuration struct
 #[derive(Debug, Clone)]
@@ -185,7 +184,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba::api::modbus::{ModbusBuilder, RegisterMode};
+    /// use aoba_protocol::api::modbus::{ModbusBuilder, RegisterMode};
     ///
     /// let master = ModbusBuilder::new_master(19)
     ///     .with_port("COM1")
@@ -245,7 +244,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba::api::modbus::{ModbusBuilder, RegisterMode};
+    /// use aoba_protocol::api::modbus::{ModbusBuilder, RegisterMode};
     ///
     /// let master = ModbusBuilder::new_master(19)
     ///     .with_port("COM1")
@@ -269,7 +268,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba::api::modbus::{ModbusBuilder, ModbusHook};
+    /// use aoba_protocol::api::modbus::{ModbusBuilder, ModbusHook};
     /// use std::sync::Arc;
     ///
     /// struct LoggingHook;
@@ -295,7 +294,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba::api::modbus::{ModbusBuilder, ModbusDataSource};
+    /// use aoba_protocol::api::modbus::{ModbusBuilder, ModbusDataSource};
     /// use std::sync::Arc;
     /// use parking_lot::Mutex;
     ///
@@ -353,7 +352,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba::api::modbus::{ModbusBuilder, ModbusHook, RegisterMode};
+    /// use aoba_protocol::api::modbus::{ModbusBuilder, ModbusHook, RegisterMode};
     /// use std::sync::Arc;
     ///
     /// struct LoggingHook;
@@ -406,7 +405,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba::api::modbus::{ModbusBuilder, ModbusHook, RegisterMode};
+    /// use aoba_protocol::api::modbus::{ModbusBuilder, ModbusHook, RegisterMode};
     /// use std::sync::Arc;
     ///
     /// struct LoggingHook;
@@ -473,7 +472,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba::api::modbus::{ModbusBuilder, RegisterMode};
+    /// use aoba_protocol::api::modbus::{ModbusBuilder, RegisterMode};
     ///
     /// let master = ModbusBuilder::new_master(19)
     ///     .with_port("COM1")
