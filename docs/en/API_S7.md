@@ -1,6 +1,6 @@
-# S7 client (`aoba_protocol::s7`)
+# S7 client (`aoba_proto::s7`)
 
-Siemens S7-300/400/1200/1500 communication lives in the `aoba_protocol` crate,
+Siemens S7-300/400/1200/1500 communication lives in the `aoba_proto` crate (package `aoba-proto`),
 not in the `aoba` binary. It is intended to be the single S7 implementation in
 the Celestia family: `evernight` is being migrated onto it and currently still
 vendors its own copy of `snap7-client`; once that migration lands, everything
@@ -22,10 +22,10 @@ Enabling `s7-plus` is what pulls the TLS stack in.
 
 ```toml
 [dependencies]
-aoba_protocol = "0.2"
+aoba-proto = "0.2"
 
 # only if you need S7-1500 S7CommPlus:
-# aoba_protocol = { version = "0.2", features = ["s7-plus"] }
+# aoba-proto = { version = "0.2", features = ["s7-plus"] }
 ```
 
 ## Connecting
@@ -36,7 +36,7 @@ for you. `rack` and `slot` derive the remote TSAP internally
 needed for probing or connecting.
 
 ```rust,no_run
-use aoba_protocol::s7::{ConnectParams, S7Client};
+use aoba_proto::s7::{ConnectParams, S7Client};
 use std::time::Duration;
 
 # async fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -97,11 +97,11 @@ dependency on `snap7-client` drags `aws-lc-rs` into every test build).
 
 ```toml
 [dev-dependencies]
-aoba_protocol = { version = "0.2", features = ["s7-server"] }
+aoba-proto = { version = "0.2", features = ["s7-server"] }
 ```
 
 ```rust,no_run
-use aoba_protocol::s7::{ConnectParams, DataStore, S7Client, S7Server};
+use aoba_proto::s7::{ConnectParams, DataStore, S7Client, S7Server};
 
 # async fn run() -> Result<(), Box<dyn std::error::Error>> {
 let store = DataStore::new();
@@ -125,5 +125,5 @@ assert_eq!(client.db_read(1, 0, 2).await?.to_vec(), vec![0x12, 0x34]);
 Both halves of the `s7` module — the client and the `s7-server` fixture — are
 derived from [`snap7-client` and `snap7-server`](https://github.com/cool0looc/rs-snap7)
 0.1.7 (MIT). The upstream licence text is preserved verbatim in
-`packages/aoba-protocol/LICENSE-MIT-rs-snap7`, and the crate itself is
+`packages/aoba-proto/LICENSE-MIT-rs-snap7`, and the crate itself is
 distributed under SySL-1.0.

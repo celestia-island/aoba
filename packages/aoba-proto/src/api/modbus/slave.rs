@@ -115,7 +115,7 @@ impl ModbusSlave {
 /// # Example
 ///
 /// ```no_run
-/// use aoba_protocol::api::modbus::ModbusSlaveIterator;
+/// use aoba_proto::api::modbus::ModbusSlaveIterator;
 ///
 /// let slave_iter = ModbusSlaveIterator::new("COM2", 57600, 19, 0x10, 33)?;
 ///
@@ -472,7 +472,7 @@ impl ModbusSlaveIterator {
     /// # Example
     ///
     /// ```no_run
-    /// # use aoba_protocol::api::modbus::ModbusSlaveIterator;
+    /// # use aoba_proto::api::modbus::ModbusSlaveIterator;
     /// let mut slave = ModbusSlaveIterator::new("COM2", 57600, 19, 0x10, 33)?;
     ///
     /// // Set coils 0x01: bit pattern for valves
@@ -546,7 +546,7 @@ impl ModbusSlaveIterator {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba_protocol::api::modbus::ModbusSlaveIterator;
+    /// use aoba_proto::api::modbus::ModbusSlaveIterator;
     ///
     /// let slave = ModbusSlaveIterator::new("COM2", 57600, 19, 0x10, 33)?;
     ///

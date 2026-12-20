@@ -1,12 +1,12 @@
 //! Aoba -- Multi-protocol debugging and simulation tool for Modbus RTU
 //!
 //! This crate is the CLI/TUI front end. The protocol core (Modbus RTU, serial
-//! transports, S7) lives in the `aoba_protocol` crate; this package re-exports
+//! transports, S7) lives in the `aoba_proto` crate; this package re-exports
 //! it so existing `aoba::api::` / `aoba::protocol::` paths keep working downstream.
 //!
 //! ## Programmatic API
 //!
-//! Embedders that only need Modbus should depend on `aoba_protocol` directly:
+//! Embedders that only need Modbus should depend on `aoba_proto` directly:
 //! it carries no terminal UI and no argument parsing.
 //!
 //! ```rust,no_run
@@ -37,19 +37,19 @@ pub mod tui;
 
 /// Every protocol-side module stays reachable through the crate root, so embedders
 /// keep `aoba::api::…` / `aoba::exec::…` / `aoba::protocol::…` / `aoba::utils::…`
-/// without naming `aoba_protocol` themselves.
+/// without naming `aoba_proto` themselves.
 ///
 /// ```
 /// use aoba::{api, exec, protocol, utils};
 /// ```
-pub use aoba_protocol::{api, exec, protocol, utils};
+pub use aoba_proto::{api, exec, protocol, utils};
 
 pub use api::*;
 
 #[cfg(all(test, feature = "async-serial"))]
 mod async_serial_feature_pin {
     // Pins the feature forwarding: the root `async-serial` feature must reach
-    // `aoba_protocol/async-serial`, or the module is configured out and every
+    // `aoba_proto/async-serial`, or the module is configured out and every
     // downstream `aoba::api::async_serial::AsyncSerialPort` import breaks.
     #[test]
     fn root_feature_reaches_the_protocol_module() {

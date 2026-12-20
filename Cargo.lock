@@ -87,7 +87,7 @@ name = "aoba"
 version = "0.2.2"
 dependencies = [
  "anyhow",
- "aoba_protocol",
+ "aoba-proto",
  "axum",
  "bytes",
  "chrono",
@@ -117,7 +117,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "aoba_protocol"
+name = "aoba-proto"
 version = "0.2.2"
 dependencies = [
  "anyhow",

@@ -851,8 +851,8 @@ pub(super) fn execute_single_poll_internal(
 /// // use flume::unbounded;
 /// // use std::sync::Arc;
 /// // use parking_lot::Mutex;
-/// // use aoba_protocol::api::modbus::core::{master_poll_loop, MasterPollParams};
-/// // use aoba_protocol::protocol::status::types::modbus::RegisterMode;
+/// // use aoba_proto::api::modbus::core::{master_poll_loop, MasterPollParams};
+/// // use aoba_proto::protocol::status::types::modbus::RegisterMode;
 /// //
 /// // let (response_tx, response_rx) = unbounded();
 /// // let (control_tx, control_rx) = unbounded();
@@ -1164,8 +1164,8 @@ pub fn master_poll_loop(params: &MasterPollParams) -> Result<()> {
 ///
 /// ```rust,ignore
 /// // Example usage (requires open serial port):
-/// // use aoba_protocol::api::modbus::core::master_poll_once_and_stop;
-/// // use aoba_protocol::protocol::status::types::modbus::RegisterMode;
+/// // use aoba_proto::api::modbus::core::master_poll_once_and_stop;
+/// // use aoba_proto::protocol::status::types::modbus::RegisterMode;
 /// // use std::sync::Arc;
 /// // use parking_lot::Mutex;
 /// //
