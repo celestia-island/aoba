@@ -85,7 +85,7 @@ pub(crate) fn init_about_cache() -> Arc<Mutex<RepoManifest>> {
                             dep_map.get("name").and_then(|v| v.as_str()),
                             dep_map.get("version").and_then(|v| v.as_str()),
                         ) {
-                            if !added.contains(&name.to_string()) {
+                            if !added.iter().any(|added_name| added_name == name) {
                                 cache.deps.push((name.to_string(), version.to_string()));
                                 added.push(name.to_string());
                             }
