@@ -1,6 +1,6 @@
 name: Publish crates.io
 
-# Publishes both workspace members: `aoba-protocol` first, then `aoba`
+# Publishes both workspace members: `aoba_protocol` first, then `aoba`
 # (which depends on it). The crates.io token is an *environment* secret on
 # this repository's `release` environment, so only the job below can read it.
 on:
@@ -26,13 +26,13 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # `aoba-protocol` must land before `aoba`: cargo verifies that every
+      # `aoba_protocol` must land before `aoba`: cargo verifies that every
       # non-dev dependency resolves against the registry, so packaging the
       # root crate fails while its path dependency is unpublished.
-      - name: Publish aoba-protocol
+      - name: Publish aoba_protocol
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_API_TOKEN }}
-        run: cargo publish -p aoba-protocol
+        run: cargo publish -p aoba_protocol
 
       # The registry is eventually consistent. A fixed sleep is not a
       # resolution step — poll the sparse index until the version we just
@@ -48,11 +48,11 @@ jobs:
       # (`aoba-protocol` == `aoba_protocol`, already holding a yanked 0.0.0), and
       # the index serves it only under the underscore spelling — the hyphen path
       # is a hard 404 with no redirect.
-      - name: Wait for the index to list aoba-protocol
+      - name: Wait for the index to list aoba_protocol
         run: |
           set -euo pipefail
-          want="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="aoba-protocol") | .version')"
-          crate="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="aoba-protocol") | .name')"
+          want="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="aoba_protocol") | .version')"
+          crate="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="aoba_protocol") | .name')"
           # crates.io indexes the normalised name: crate names keep `-` in metadata
           # but the index/store key folds `-` to `_` (verified: the hyphen path is a
           # hard 404 NoSuchKey while the underscore path is 200).
@@ -70,7 +70,7 @@ jobs:
             fi
             sleep 5
           done
-          echo "aoba-protocol $want never appeared in the index" >&2
+          echo "aoba_protocol $want never appeared in the index" >&2
           exit 1
 
       - name: Publish aoba

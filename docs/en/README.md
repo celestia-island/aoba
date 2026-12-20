@@ -66,7 +66,7 @@ Multi-protocol debugging and simulation tool for Modbus RTU, suitable for both p
 - [API Modbus Master](API_MODBUS_MASTER.md)
 - [API Modbus Slave](API_MODBUS_SLAVE.md)
 - [CLI Modbus](CLI_MODBUS.md)
-- [S7 client (`aoba-protocol::s7`)](API_S7.md)
+- [S7 client (`aoba_protocol::s7`)](API_S7.md)
 - [HTTP data source](DATA_SOURCE_HTTP.md)
 - [IPC data source](DATA_SOURCE_IPC.md)
 - [Port forwarding](DATA_SOURCE_PORT_FORWARDING.md)

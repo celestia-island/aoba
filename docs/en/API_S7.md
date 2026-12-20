@@ -1,6 +1,6 @@
-# S7 client (`aoba-protocol::s7`)
+# S7 client (`aoba_protocol::s7`)
 
-Siemens S7-300/400/1200/1500 communication lives in the `aoba-protocol` crate,
+Siemens S7-300/400/1200/1500 communication lives in the `aoba_protocol` crate,
 not in the `aoba` binary. It is intended to be the single S7 implementation in
 the Celestia family: `evernight` is being migrated onto it and currently still
 vendors its own copy of `snap7-client`; once that migration lands, everything
@@ -22,10 +22,10 @@ Enabling `s7-plus` is what pulls the TLS stack in.
 
 ```toml
 [dependencies]
-aoba-protocol = "0.2"
+aoba_protocol = "0.2"
 
 # only if you need S7-1500 S7CommPlus:
-# aoba-protocol = { version = "0.2", features = ["s7-plus"] }
+# aoba_protocol = { version = "0.2", features = ["s7-plus"] }
 ```
 
 ## Connecting
@@ -97,7 +97,7 @@ dependency on `snap7-client` drags `aws-lc-rs` into every test build).
 
 ```toml
 [dev-dependencies]
-aoba-protocol = { version = "0.2", features = ["s7-server"] }
+aoba_protocol = { version = "0.2", features = ["s7-server"] }
 ```
 
 ```rust,no_run
