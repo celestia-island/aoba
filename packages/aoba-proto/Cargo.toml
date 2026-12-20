@@ -1,8 +1,8 @@
 [package]
-# crates.io registered this crate as `aoba_protocol` (underscore) and refuses
-# new versions under any other spelling, so the package keeps the registered
-# name; the directory keeps the hyphen.
-name = "aoba_protocol"
+# Published under the hyphenated name. The earlier `aoba_protocol`
+# registration (one yanked version) could not be reused: crates.io pins a crate
+# to its first spelling, and the release token is pattern-scoped to `aoba-*`.
+name = "aoba-proto"
 description = "Modbus RTU, serial transports, and S7 protocol core for aoba"
 repository.workspace = true
 license-file = "LICENSE"
@@ -12,7 +12,7 @@ edition.workspace = true
 exclude.workspace = true
 
 [lib]
-name = "aoba_protocol"
+name = "aoba_proto"
 path = "src/lib.rs"
 
 [features]

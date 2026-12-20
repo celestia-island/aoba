@@ -184,7 +184,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba_protocol::api::modbus::{ModbusBuilder, RegisterMode};
+    /// use aoba_proto::api::modbus::{ModbusBuilder, RegisterMode};
     ///
     /// let master = ModbusBuilder::new_master(19)
     ///     .with_port("COM1")
@@ -244,7 +244,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba_protocol::api::modbus::{ModbusBuilder, RegisterMode};
+    /// use aoba_proto::api::modbus::{ModbusBuilder, RegisterMode};
     ///
     /// let master = ModbusBuilder::new_master(19)
     ///     .with_port("COM1")
@@ -268,7 +268,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba_protocol::api::modbus::{ModbusBuilder, ModbusHook};
+    /// use aoba_proto::api::modbus::{ModbusBuilder, ModbusHook};
     /// use std::sync::Arc;
     ///
     /// struct LoggingHook;
@@ -294,7 +294,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba_protocol::api::modbus::{ModbusBuilder, ModbusDataSource};
+    /// use aoba_proto::api::modbus::{ModbusBuilder, ModbusDataSource};
     /// use std::sync::Arc;
     /// use parking_lot::Mutex;
     ///
@@ -352,7 +352,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba_protocol::api::modbus::{ModbusBuilder, ModbusHook, RegisterMode};
+    /// use aoba_proto::api::modbus::{ModbusBuilder, ModbusHook, RegisterMode};
     /// use std::sync::Arc;
     ///
     /// struct LoggingHook;
@@ -405,7 +405,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba_protocol::api::modbus::{ModbusBuilder, ModbusHook, RegisterMode};
+    /// use aoba_proto::api::modbus::{ModbusBuilder, ModbusHook, RegisterMode};
     /// use std::sync::Arc;
     ///
     /// struct LoggingHook;
@@ -472,7 +472,7 @@ impl ModbusBuilder {
     /// # Example
     ///
     /// ```no_run
-    /// use aoba_protocol::api::modbus::{ModbusBuilder, RegisterMode};
+    /// use aoba_proto::api::modbus::{ModbusBuilder, RegisterMode};
     ///
     /// let master = ModbusBuilder::new_master(19)
     ///     .with_port("COM1")

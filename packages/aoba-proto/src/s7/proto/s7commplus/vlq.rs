@@ -11,7 +11,7 @@ use crate::s7::proto::ProtoError;
 ///
 /// ```
 /// use bytes::BytesMut;
-/// use aoba_protocol::s7::proto::s7commplus::vlq::encode_vlq;
+/// use aoba_proto::s7::proto::s7commplus::vlq::encode_vlq;
 ///
 /// let mut buf = BytesMut::new();
 /// encode_vlq(300, &mut buf);
@@ -48,7 +48,7 @@ pub fn encode_vlq(value: u32, buf: &mut impl BufMut) {
 ///
 /// ```
 /// use bytes::Bytes;
-/// use aoba_protocol::s7::proto::s7commplus::vlq::decode_vlq;
+/// use aoba_proto::s7::proto::s7commplus::vlq::decode_vlq;
 ///
 /// let mut b = Bytes::from_static(&[0x82, 0x2C]);
 /// assert_eq!(decode_vlq(&mut b).unwrap(), 300);

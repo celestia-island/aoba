@@ -105,7 +105,7 @@ uuid = { version = "^1", features = [
 whoami = "^2"
 [dependencies]
 
-aoba_protocol = { path = "packages/aoba-protocol", version = "0.2.2" }
+aoba-proto = { path = "packages/aoba-proto", version = "0.2" }
 
 anyhow.workspace = true
 axum.workspace = true
@@ -136,7 +136,7 @@ yuuka.workspace = true
 [features]
 default = []
 # Forwards to the protocol crate: `aoba::api::async_serial` lives there now.
-async-serial = ["aoba_protocol/async-serial"]
+async-serial = ["aoba-proto/async-serial"]
 
 [build-dependencies]
 

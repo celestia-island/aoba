@@ -44,7 +44,7 @@ impl ModbusMaster {
     /// # Example
     ///
     /// ```rust,no_run
-    /// use aoba_protocol::api::modbus::{ModbusMaster, ModbusPortConfig, RegisterMode};
+    /// use aoba_proto::api::modbus::{ModbusMaster, ModbusPortConfig, RegisterMode};
     ///
     /// fn example() -> anyhow::Result<()> {
     ///     let config = ModbusPortConfig {
