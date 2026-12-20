@@ -2,7 +2,7 @@
 name = "aoba-protocol"
 description = "Modbus RTU, serial transports, and S7 protocol core for aoba"
 repository.workspace = true
-license.workspace = true
+license-file = "LICENSE"
 authors.workspace = true
 version.workspace = true
 edition.workspace = true
