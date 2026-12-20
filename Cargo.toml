@@ -2,7 +2,7 @@
 name = "aoba"
 description.workspace = true
 repository.workspace = true
-license.workspace = true
+license-file.workspace = true
 authors.workspace = true
 version.workspace = true
 edition.workspace = true
@@ -32,7 +32,7 @@ resolver = "2"
 authors = ["langyo <langyo.china@gmail.com>"]
 description = "Multi-protocol debugging and simulation CLI/TUI tool for Modbus RTU."
 repository = "https://github.com/celestia-island/aoba"
-license = "SySL-1.0"
+license-file = "LICENSE"
 version = "0.2.2"
 edition = "2021"
 exclude = [
