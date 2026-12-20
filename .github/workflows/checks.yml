@@ -20,6 +20,19 @@ jobs:
     runs-on: [self-hosted, linux, x64, local]
     timeout-minutes: 300
 
+    # Job-scoped rustup home and download mirror (2026-12-20, publish run
+    # 50532270556): (1) node-ci-3/4 each run twin runner instances that share
+    # $HOME/.rustup, and two concurrent `rustup toolchain install` race on
+    # the same directory (`Directory not empty (os error 39)`); a job-scoped
+    # home removes the shared state instead of serialising the runners.
+    # (2) The runners' international egress to static.rust-lang.org stalled
+    # twice in one day (nightly download stuck 35 min on node-ci-4b, 16+ min
+    # on node-ci-4); rsproxy.cn is the mirror the farm already uses for crates.
+    env:
+      RUSTUP_HOME: ${{ runner.temp }}/rustup
+      RUSTUP_DIST_SERVER: https://rsproxy.cn
+      RUSTUP_UPDATE_ROOT: https://rsproxy.cn/rustup
+
     # Read-only permission: this job performs checks only.
     permissions:
       contents: read
@@ -41,6 +54,9 @@ jobs:
           fetch-depth: 0
 
       - name: Install Rust toolchain
+        # Fail fast on a stalled download instead of holding the job for its
+        # full 300-minute budget.
+        timeout-minutes: 20
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.rust }}
