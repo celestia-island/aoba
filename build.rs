@@ -14,6 +14,7 @@ use semver::Version;
 fn main() -> Result<()> {
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=LICENSE");
 
     let manifest_dir = env::var("CARGO_MANIFEST_DIR")?;
     let cargo_toml_path = Path::new(&manifest_dir).join("Cargo.toml");
@@ -38,17 +39,34 @@ fn main() -> Result<()> {
                             TomlValue::String(repo.to_string()),
                         );
                     }
-                    // License: prefer the package-level field, fall back to the
-                    // workspace declaration (SySL-1.0 is non-SPDX, so the textual
-                    // id lives in [workspace.package] and is inherited).
-                    let lic = t.get("license").and_then(|x| x.as_str()).or_else(|| {
-                        v.get("workspace")
-                            .and_then(|w| w.get("package"))
-                            .and_then(|p| p.get("license"))
-                            .and_then(|x| x.as_str())
-                    });
+                    // License: prefer the SPDX-style `license` field, then the
+                    // workspace declaration. crates.io refuses non-SPDX ids such
+                    // as SySL-1.0, so the manifest declares `license-file`
+                    // instead and the About page's textual id is derived from the
+                    // licence document itself (title abbreviation + version).
+                    let lic = t
+                        .get("license")
+                        .and_then(|x| x.as_str())
+                        .map(str::to_string)
+                        .or_else(|| {
+                            v.get("workspace")
+                                .and_then(|w| w.get("package"))
+                                .and_then(|p| p.get("license"))
+                                .and_then(|x| x.as_str())
+                                .map(str::to_string)
+                        })
+                        .or_else(|| {
+                            let file =
+                                t.get("license-file").and_then(|x| x.as_str()).or_else(|| {
+                                    v.get("workspace")
+                                        .and_then(|w| w.get("package"))
+                                        .and_then(|p| p.get("license-file"))
+                                        .and_then(|x| x.as_str())
+                                })?;
+                            license_id_from_file(Path::new(&manifest_dir).join(file).to_str()?)
+                        });
                     if let Some(lic) = lic {
-                        pj.insert("license".to_string(), TomlValue::String(lic.to_string()));
+                        pj.insert("license".to_string(), TomlValue::String(lic));
                     }
                     if let Some(auth) = t.get("authors").and_then(|x| x.as_array()) {
                         let arr = auth
@@ -328,6 +346,28 @@ fn hydrate_package_metadata_from_env(out_tbl: &mut Table) {
             pkg_tbl.insert("authors".to_string(), TomlValue::Array(arr));
         }
     }
+}
+
+/// Textual licence id for the About page when the manifest only declares
+/// `license-file`: the first parenthesised abbreviation near the top of the
+/// document (e.g. "The Synthetic Source License (SySL)") joined with the
+/// stated "Version" line — `SySL-1.0`. `None` when either is missing, so the
+/// About row stays empty rather than inventing an id.
+fn license_id_from_file(path: &str) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let abbreviation = text.lines().take(40).find_map(|line| {
+        let (_, rest) = line.split_once("License (")?;
+        let candidate = rest.split(')').next()?.trim();
+        (!candidate.is_empty() && candidate.chars().all(|c| c.is_ascii_alphanumeric()))
+            .then(|| candidate.to_string())
+    })?;
+    let version = text.lines().take(12).find_map(|line| {
+        line.trim()
+            .strip_prefix("Version ")
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+    })?;
+    Some(format!("{abbreviation}-{version}"))
 }
 
 fn set_string_field_if_missing(tbl: &mut Table, key: &str, value: &str) {
