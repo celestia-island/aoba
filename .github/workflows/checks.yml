@@ -1,11 +1,10 @@
 name: Checks
 
-# One in-flight run per ref: a superseded push cancels its
-# predecessor instead of queueing behind it (farm-pressure
-# relief, AGENTS ci-ops 8.3.3).
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+# concurrency lives in the CALLERS, never here (ci-ops skill, 2026-10-02
+# chest #1307): a reusable callee's top-level `concurrency` is evaluated in
+# the caller's context, so `${{ github.workflow }}-${{ github.ref }}` collides
+# with the caller run's own group string and `cancel-in-progress` kills the
+# holder at birth. This file is called by publish.yml.
 
 on:
   workflow_dispatch:

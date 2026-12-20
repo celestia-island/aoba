@@ -8,6 +8,13 @@ on:
     tags: [v*]
   workflow_dispatch:
 
+# The publish lane owns its cancellation (a callee must not — checks.yml's
+# concurrency moved here when the ci-ops rule landed). Re-pushing the same
+# tag supersedes the older publish instead of letting both race the registry.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     name: Checks (stage1)
