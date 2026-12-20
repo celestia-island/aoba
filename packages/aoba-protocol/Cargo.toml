@@ -1,5 +1,8 @@
 [package]
-name = "aoba-protocol"
+# crates.io registered this crate as `aoba_protocol` (underscore) and refuses
+# new versions under any other spelling, so the package keeps the registered
+# name; the directory keeps the hyphen.
+name = "aoba_protocol"
 description = "Modbus RTU, serial transports, and S7 protocol core for aoba"
 repository.workspace = true
 license-file = "LICENSE"
