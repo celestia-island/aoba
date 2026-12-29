@@ -148,6 +148,7 @@ impl SerialStream {
     /// allocated, opened, or registered.
     #[cfg(unix)]
     pub fn pair() -> io::Result<(Self, Self)> {
+        Self::require_io_driver()?;
         let (a, b) = serial2::SerialPort::pair()?;
         Ok((Self::from_serial2(a, false)?, Self::from_serial2(b, false)?))
     }
@@ -161,8 +162,9 @@ impl SerialStream {
     pub fn try_clone(&self) -> io::Result<Self> {
         #[cfg(unix)]
         {
-            // A dup of the descriptor shares the open file description; the
-            // flag-clearing duty stays with the original stream.
+            // The dup is registered afresh; the runtime check turns tokio's
+            // no-runtime panic into an error, like `open` does.
+            Self::require_io_driver()?;
             let port = self.inner.get_ref().try_clone()?;
             Self::from_serial2(port, false)
         }

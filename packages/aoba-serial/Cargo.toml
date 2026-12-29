@@ -25,7 +25,8 @@ async = ["dep:tokio"]
 [dependencies]
 # The `unix` feature is what enables `SerialPort::pair()` on Unix targets.
 serial2 = { version = "^0.2", default-features = false, features = ["unix"] }
-# Needs tokio >= 1.53 for `AsyncFd::register_with_interest` (see lib.rs).
+# Needs tokio >= 1.53.3 (or the 1.51.6 backport) for
+# `AsyncFd::register_with_interest` (see lib.rs).
 tokio = { version = "^1", default-features = false, features = ["net"], optional = true }
 
 [dev-dependencies]
