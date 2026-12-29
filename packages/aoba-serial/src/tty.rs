@@ -94,46 +94,29 @@ impl TTYPort {
     /// Returns an OS error if either the ioctl or the `flock` fails.
     pub fn set_exclusive(&mut self, exclusive: bool) -> io::Result<()> {
         let fd = self.inner.as_raw_fd();
-        // Apple's libc types TIOCEXCL/TIOCNXCL as c_int while ioctl takes
-        // c_ulong; Linux's libc (GNU, musl, OpenHarmony) types them as the
-        // platform Ioctl alias matching its own ioctl signature.
-        #[cfg(any(target_os = "macos", target_os = "ios"))]
-        let rc = unsafe {
-            libc::ioctl(
-                fd,
-                if exclusive {
-                    libc::TIOCEXCL as libc::c_ulong
-                } else {
-                    libc::TIOCNXCL as libc::c_ulong
-                },
-            )
-        };
-        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-        let rc = unsafe {
-            libc::ioctl(
-                fd,
-                if exclusive {
-                    libc::TIOCEXCL
-                } else {
-                    libc::TIOCNXCL
-                },
-            )
-        };
-        if rc == -1 {
-            return Err(io::Error::last_os_error());
-        }
-        let rc = unsafe {
-            libc::flock(
-                fd,
-                if exclusive {
-                    libc::LOCK_EX | libc::LOCK_NB
-                } else {
-                    libc::LOCK_UN
-                },
-            )
-        };
-        if rc == -1 {
-            return Err(io::Error::last_os_error());
+        if exclusive {
+            // Take the flock first: it is the step that refuses a foreign
+            // lock holder, and failing it must leave the tty as it was.
+            // `TIOCEXCL` comes second and is rolled back (the flock released)
+            // if the ioctl fails, so a partial failure never leaves the device
+            // in exclusive mode with nobody holding it.
+            let rc = unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) };
+            if rc == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            if let Err(err) = unsafe { tiocexcl(fd, true) } {
+                unsafe { libc::flock(fd, libc::LOCK_UN) };
+                return Err(err);
+            }
+        } else {
+            // Clear the ioctl flag first, then release the flock; the ioctl
+            // error is reported but the unlock still runs.
+            let ioctl = unsafe { tiocexcl(fd, false) };
+            let rc = unsafe { libc::flock(fd, libc::LOCK_UN) };
+            ioctl?;
+            if rc == -1 {
+                return Err(io::Error::last_os_error());
+            }
         }
         self.exclusive = exclusive;
         Ok(())
@@ -271,5 +254,54 @@ impl io::Write for TTYPort {
 
     fn flush(&mut self) -> io::Result<()> {
         self.inner.flush()
+    }
+}
+
+/// Apply or clear the tty's exclusive-use flag (`TIOCEXCL` / `TIOCNXCL`).
+///
+/// Apple's libc types the two constants as `c_int` while `ioctl` takes
+/// `c_ulong`; Linux's libc (GNU, musl, OpenHarmony) types them as the
+/// platform `Ioctl` alias that already matches its `ioctl` signature.
+///
+/// # Safety
+///
+/// `fd` must be an open file descriptor.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+unsafe fn tiocexcl(fd: std::os::unix::io::RawFd, exclusive: bool) -> io::Result<()> {
+    let flag = if exclusive {
+        libc::TIOCEXCL as libc::c_ulong
+    } else {
+        libc::TIOCNXCL as libc::c_ulong
+    };
+    if unsafe { libc::ioctl(fd, flag) } == -1 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+unsafe fn tiocexcl(fd: std::os::unix::io::RawFd, exclusive: bool) -> io::Result<()> {
+    let flag = if exclusive {
+        libc::TIOCEXCL
+    } else {
+        libc::TIOCNXCL
+    };
+    if unsafe { libc::ioctl(fd, flag) } == -1 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+impl Drop for TTYPort {
+    fn drop(&mut self) {
+        // Linux keeps the `TIOCEXCL` flag on the tty after the last
+        // descriptor is closed (measured: a later open(2) fails with EBUSY),
+        // so clear it best-effort before the descriptor goes; the flock is
+        // released by close(2) itself.
+        if self.exclusive {
+            let _ = unsafe { tiocexcl(self.inner.as_raw_fd(), false) };
+        }
     }
 }

@@ -217,6 +217,70 @@ fn set_exclusive_toggles() {
     assert!(port.exclusive());
 }
 
+/// The `flock` half of exclusivity is what refuses a foreign *shared* lock
+/// holder (the shape of a `serialport`-4 non-exclusive open): `TIOCEXCL`
+/// alone succeeds here because nobody holds exclusive mode, so only
+/// `flock(LOCK_EX | LOCK_NB)` can produce the refusal.
+#[test]
+fn exclusive_open_refuses_a_foreign_shared_lock() {
+    let (master, _slave) = TTYPort::pair().unwrap();
+    let slave_path = slave_path_of(&master);
+    drop(_slave);
+
+    let cpath = std::ffi::CString::new(slave_path.as_str()).unwrap();
+    let foreign = unsafe { libc::open(cpath.as_ptr(), libc::O_RDWR | libc::O_NOCTTY) };
+    assert!(
+        foreign >= 0,
+        "foreign open: {}",
+        std::io::Error::last_os_error()
+    );
+    let rc = unsafe { libc::flock(foreign, libc::LOCK_SH) };
+    assert_eq!(
+        rc,
+        0,
+        "foreign shared flock: {}",
+        std::io::Error::last_os_error()
+    );
+
+    let err = new(&slave_path, 9600)
+        .timeout(Duration::from_millis(100))
+        .exclusive(true)
+        .open_native()
+        .err()
+        .expect("exclusive open must refuse while a foreign shared lock is held");
+    assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock, "{err}");
+
+    unsafe { libc::close(foreign) };
+    // with the foreign holder gone the same open succeeds
+    new(&slave_path, 9600)
+        .timeout(Duration::from_millis(100))
+        .exclusive(true)
+        .open_native()
+        .expect("exclusive open after the foreign lock is released");
+}
+
+/// Dropping an exclusive port without `set_exclusive(false)` must not leave
+/// the tty in exclusive mode: Linux keeps the `TIOCEXCL` flag across
+/// close(2), so `Drop` clears it.
+#[test]
+fn dropping_an_exclusive_port_clears_exclusive_mode() {
+    let (master, _slave) = TTYPort::pair().unwrap();
+    let slave_path = slave_path_of(&master);
+    drop(_slave);
+    {
+        let port = new(&slave_path, 9600)
+            .timeout(Duration::from_millis(100))
+            .exclusive(true)
+            .open_native()
+            .unwrap();
+        assert!(port.exclusive());
+    }
+    new(&slave_path, 9600)
+        .timeout(Duration::from_millis(100))
+        .open_native()
+        .expect("plain open after the exclusive holder was dropped");
+}
+
 #[test]
 fn settings_round_trip_on_pty() {
     let (master, _slave) = TTYPort::pair().unwrap();
