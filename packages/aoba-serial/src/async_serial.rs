@@ -393,7 +393,8 @@ impl AsyncWrite for SerialStream {
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        // tokio-serial semantics: flush (tcdrain) and report its error.
+        // Flush (tcdrain on Unix, FlushFileBuffers on Windows) and report
+        // its error; tokio-serial discards the drain result instead.
         Poll::Ready(self.get_mut().backend_flush())
     }
 
@@ -426,7 +427,7 @@ impl AsyncWrite for SerialStream {
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        // tokio-serial semantics: flush and report its error.
+        // Flush and report its error; tokio-serial discards the drain result.
         Poll::Ready(self.get_mut().backend_flush())
     }
 

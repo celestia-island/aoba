@@ -53,6 +53,10 @@
 //!   `/dev/tty.*`/`/dev/cu.*`; Windows uses SetupAPI over the Ports and
 //!   Modem classes (skipping problem devices and `LPT*`) plus the
 //!   `HARDWARE\DEVICEMAP\SERIALCOMM` registry key.
+//! - The async feature needs tokio >= 1.53 (`AsyncFd::register_with_interest`,
+//!   absent from <= 1.51.5 / 1.52.x); the declared `tokio = "^1"` lets an
+//!   old lockfile resolve an older version, and `rust-version = "1.85"`
+//!   only bounds the compiler. Both aoba and evernight resolve tokio 1.54.
 //! - The async [`async_serial::SerialStream`] is implemented in-crate
 //!   (Unix `AsyncFd`, Windows `NamedPipeClient`). Flush and shutdown run
 //!   the backend drain like `tokio-serial`, but a failed drain is
