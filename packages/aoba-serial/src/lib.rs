@@ -54,7 +54,7 @@
 //!   Modem classes (skipping problem devices and `LPT*`) plus the
 //!   `HARDWARE\DEVICEMAP\SERIALCOMM` registry key.
 //! - The async feature needs `AsyncFd::register_with_interest`: tokio
-//!   >= 1.53.3 (or the 1.51.6 backport; absent from 1.51.0-1.51.5 and
+//!   1.53.3+ or the 1.51.6 backport (absent from 1.51.0-1.51.5 and
 //!   1.52.x-1.53.2). The declared `tokio = "^1"` lets an old lockfile
 //!   resolve a version without it, and `rust-version = "1.85"` only bounds
 //!   the compiler. Both aoba and evernight resolve tokio 1.54.
