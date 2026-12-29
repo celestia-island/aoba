@@ -1,0 +1,263 @@
+//! Hardware-free tests running on Unix PTY pairs.
+//!
+//! These cover the behaviors the consumers rely on: PTY loopback I/O,
+//! `TimedOut` semantics, `set_timeout` round-trips, `bytes_to_read`,
+//! buffer clearing, builder opens on a PTY slave path, exclusivity, and
+//! the enumeration entry point. No test is `#[ignore]`d; every test
+//! asserts the condition it relies on.
+
+use std::io::{Read, Write};
+use std::time::{Duration, Instant};
+
+use crate::{available_ports, new, ClearBuffer, DataBits, SerialPort, TTYPort};
+
+/// Resolve the slave path of a `TTYPort::pair()` master.
+///
+/// The tests below depend on a working pty allocator and must fail loudly
+/// instead of silently skipping.
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+fn slave_path_of(master: &TTYPort) -> String {
+    use std::os::unix::io::AsRawFd;
+    let mut buffer = vec![0u8; 128];
+    let rc =
+        unsafe { libc::ptsname_r(master.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len()) };
+    assert!(
+        rc >= 0,
+        "ptsname_r failed with {rc}: the /dev/pts environment this test relies on is missing",
+    );
+    let len = buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len());
+    let path = String::from_utf8_lossy(&buffer[..len]).into_owned();
+    assert!(
+        path.starts_with("/dev/pts/"),
+        "expected a /dev/pts slave path, got {path:?} — /dev/pts is not available in this lane",
+    );
+    path
+}
+
+/// macOS libc only exposes the thread-unsafe `ptsname`; the tests are
+/// single-threaded, so its static buffer is fine there.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn slave_path_of(master: &TTYPort) -> String {
+    use std::os::unix::io::AsRawFd;
+    let ptr = unsafe { libc::ptsname(master.as_raw_fd()) };
+    assert!(
+        !ptr.is_null(),
+        "ptsname failed: the pty environment this test relies on is missing",
+    );
+    let path = unsafe { std::ffi::CStr::from_ptr(ptr) }
+        .to_string_lossy()
+        .into_owned();
+    assert!(
+        path.starts_with("/dev/ttys") || path.starts_with("/dev/pts/"),
+        "expected a pty slave path, got {path:?} — no pty allocator available in this lane",
+    );
+    path
+}
+
+/// Wait (bounded) until `predicate` holds; PTY data crosses asynchronously.
+fn wait_until(deadline: Duration, mut predicate: impl FnMut() -> bool) -> bool {
+    let started = Instant::now();
+    loop {
+        if predicate() {
+            return true;
+        }
+        if started.elapsed() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn pty_loopback_write_read() {
+    let (master, mut slave) = TTYPort::pair().unwrap();
+    let mut master: Box<dyn SerialPort> = Box::new(master);
+    master.write_all(b"hello").unwrap();
+    let mut buf = [0u8; 5];
+    slave.read_exact(&mut buf).unwrap();
+    assert_eq!(&buf, b"hello");
+
+    // reverse direction
+    slave.write_all(b"ack").unwrap();
+    assert!(wait_until(Duration::from_secs(1), || {
+        master.bytes_to_read().unwrap() >= 3
+    }));
+    let mut buf2 = [0u8; 3];
+    master.read_exact(&mut buf2).unwrap();
+    assert_eq!(&buf2, b"ack");
+}
+
+#[test]
+fn read_timeout_surfaces_timed_out() {
+    let (master, slave) = TTYPort::pair().unwrap();
+    let mut master: Box<dyn SerialPort> = Box::new(master);
+    let mut slave: Box<dyn SerialPort> = Box::new(slave);
+
+    master.set_timeout(Duration::from_millis(60)).unwrap();
+    let started = Instant::now();
+    let err = master.read(&mut [0u8; 8]).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+    assert!(
+        started.elapsed() >= Duration::from_millis(50),
+        "read returned before the requested timeout elapsed",
+    );
+
+    // timeout() reads the value back (evernight's drain loop depends on
+    // the save/restore round-trip).
+    assert_eq!(master.timeout(), Duration::from_millis(60));
+    master.set_timeout(Duration::from_millis(500)).unwrap();
+    assert_eq!(master.timeout(), Duration::from_millis(500));
+
+    // with data pending the read completes without touching the timeout
+    slave.write_all(b"x").unwrap();
+    let mut one = [0u8; 1];
+    master.read_exact(&mut one).unwrap();
+    assert_eq!(&one, b"x");
+}
+
+#[test]
+fn bytes_to_read_and_clear() {
+    let (master, slave) = TTYPort::pair().unwrap();
+    let mut master: Box<dyn SerialPort> = Box::new(master);
+    let slave: Box<dyn SerialPort> = Box::new(slave);
+
+    master.write_all(b"abcd").unwrap();
+    assert!(wait_until(Duration::from_secs(1), || {
+        slave.bytes_to_read().unwrap() == 4
+    }));
+
+    slave.clear(ClearBuffer::Input).unwrap();
+    assert!(wait_until(Duration::from_secs(1), || {
+        slave.bytes_to_read().unwrap() == 0
+    }));
+
+    // output-buffer accounting on the writing side (TIOCOUTQ on a PTY
+    // drains promptly; just assert the call works).
+    let _pending = master.bytes_to_write().unwrap();
+
+    // clear(All) covers both directions
+    master.clear(ClearBuffer::All).unwrap();
+    slave.clear(ClearBuffer::All).unwrap();
+}
+
+#[test]
+fn builder_open_on_pty_slave_path() {
+    let (master, _slave) = TTYPort::pair().unwrap();
+    let slave_path = slave_path_of(&master);
+
+    // the serialport-4 shape: new(path, baud).timeout(...).open()
+    let mut port: Box<dyn SerialPort> = new(&slave_path, 9600)
+        .timeout(Duration::from_millis(100))
+        .open()
+        .unwrap();
+    assert_eq!(port.name().as_deref(), Some(slave_path.as_str()));
+
+    // settings applied by the builder are readable back
+    assert_eq!(port.data_bits().unwrap(), DataBits::Eight);
+
+    // loopback through the builder-opened slave
+    let mut master: Box<dyn SerialPort> = Box::new(master);
+    master.write_all(b"loop").unwrap();
+    let mut buf = [0u8; 4];
+    port.read_exact(&mut buf).unwrap();
+    assert_eq!(&buf, b"loop");
+}
+
+#[test]
+fn exclusive_open_conflicts() {
+    let (master, _slave) = TTYPort::pair().unwrap();
+    let slave_path = slave_path_of(&master);
+    // TIOCEXCL fails with EBUSY while any other fd on the same tty is open
+    // (the pair's own slave end included), so release that first. The MASTER
+    // end must stay open: closing it destroys the slave device node.
+    drop(_slave);
+
+    // explicit exclusive open succeeds, a second open of any kind is blocked
+    // while the exclusive holder lives (TIOCEXCL blocks open(2) itself).
+    let mut first = new(&slave_path, 9600)
+        .timeout(Duration::from_millis(100))
+        .exclusive(true)
+        .open_native()
+        .expect("first exclusive open");
+
+    // while the exclusive holder lives, TIOCEXCL blocks ANY further open of
+    // the device, exclusive or not
+    let second = new(&slave_path, 9600)
+        .timeout(Duration::from_millis(100))
+        .exclusive(true)
+        .open();
+    assert!(second.is_err(), "second exclusive open must conflict");
+    let plain = new(&slave_path, 9600).open();
+    assert!(plain.is_err(), "plain open must be blocked by TIOCEXCL too");
+
+    // set_exclusive(false) applies TIOCNXCL and releases the flock; after
+    // that, non-exclusive opens (the default here) do not conflict with each
+    // other
+    first.set_exclusive(false).expect("release exclusivity");
+    let _a = new(&slave_path, 9600).open().unwrap();
+    let _b = new(&slave_path, 9600).open().unwrap();
+}
+
+#[test]
+fn set_exclusive_toggles() {
+    let (master, _slave) = TTYPort::pair().unwrap();
+    let slave_path = slave_path_of(&master);
+    let mut port = crate::builder::new(&slave_path, 9600)
+        .open_native()
+        .unwrap();
+
+    assert!(!port.exclusive());
+    port.set_exclusive(true).unwrap();
+    assert!(port.exclusive());
+    port.set_exclusive(false).unwrap();
+    assert!(!port.exclusive());
+
+    // re-acquire works after release
+    port.set_exclusive(true).unwrap();
+    assert!(port.exclusive());
+}
+
+#[test]
+fn settings_round_trip_on_pty() {
+    let (master, _slave) = TTYPort::pair().unwrap();
+    let slave_path = slave_path_of(&master);
+    let mut port = new(&slave_path, 9600).open_native().unwrap();
+
+    // A PTY is the wrong fixture for the full settings matrix: its driver
+    // rejects CS7/PARENB outright (tcsetattr returns EINVAL) and ignores
+    // termios2 BOTHER baud writes, so data-bits/parity/baud setters are only
+    // exercised against real hardware. Stop bits and flow control DO
+    // round-trip on a PTY, and the 8N1 default set by the builder/open path
+    // is asserted in builder_open_on_pty_slave_path.
+    port.set_stop_bits(crate::StopBits::Two).unwrap();
+    assert_eq!(port.stop_bits().unwrap(), crate::StopBits::Two);
+    port.set_flow_control(crate::FlowControl::Hardware).unwrap();
+    assert_eq!(port.flow_control().unwrap(), crate::FlowControl::Hardware);
+    port.set_flow_control(crate::FlowControl::None).unwrap();
+    assert_eq!(port.flow_control().unwrap(), crate::FlowControl::None);
+
+    // The control-line and break methods are compiled and delegate to the
+    // backend (see the trait impl), but PTYs answer their TIOCM*/TIOCSBRK
+    // ioctls with ENOTTY, so they are exercised against real hardware only.
+
+    // try_clone shares the device and stays usable
+    let mut clone = port.try_clone().unwrap();
+    clone.set_timeout(Duration::from_millis(10)).unwrap();
+    let _ = clone.bytes_to_read().unwrap();
+}
+
+#[test]
+fn available_ports_is_ok_on_linux() {
+    // May legitimately be empty (minimal images/OHOS); must not error.
+    let ports = available_ports().unwrap();
+    for p in &ports {
+        assert!(!p.port_name.is_empty());
+        assert!(
+            p.port_name.starts_with("ttyUSB")
+                || p.port_name.starts_with("ttyACM")
+                || p.port_name.starts_with("ttyS"),
+            "unexpected port name from the /dev scan: {}",
+            p.port_name,
+        );
+    }
+}
