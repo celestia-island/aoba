@@ -29,7 +29,10 @@ use windows_sys::{
 };
 
 use crate::{
-    enumerate::{devnode_is_healthy, keep_port_name, parse_usb_device_instance_id},
+    enumerate::{
+        devnode_is_healthy, keep_port_name, parse_usb_device_instance_id, pick_product,
+        trim_manufacturer,
+    },
     info::{SerialPortInfo, SerialPortType, UsbPortInfo},
 };
 
@@ -85,8 +88,10 @@ unsafe fn collect_setupapi_ports(
         // it (serialport 4 skips those).
         let mut status: u32 = 0;
         let mut problem: u32 = 0;
-        if CM_Get_DevNode_Status(&mut status, &mut problem, device_info.DevInst, 0) == CR_SUCCESS
-            && !devnode_is_healthy(status)
+        // serialport 4 skips a devnode whenever its status cannot be read or
+        // reports a problem; the problem code itself is not consulted.
+        if CM_Get_DevNode_Status(&mut status, &mut problem, device_info.DevInst, 0) != CR_SUCCESS
+            || !devnode_is_healthy(status)
         {
             continue;
         }
@@ -140,17 +145,12 @@ unsafe fn usb_info_for_device(
     // serialport 4: manufacturer comes from SPDRP_MFG with the
     // ";provider" tail trimmed, product from SPDRP_FRIENDLYNAME with the
     // device description as fallback.
-    let manufacturer = device_registry_string(device_list, device_info, SPDRP_MFG)
-        .map(|mfg| match mfg.rsplit(';').next() {
-            Some(tail) => tail.trim().to_owned(),
-            None => mfg,
-        })
-        .filter(|m| !m.is_empty());
-    let product = match device_registry_string(device_list, device_info, SPDRP_FRIENDLYNAME) {
-        Some(name) if !name.is_empty() => Some(name),
-        _ => device_registry_string(device_list, device_info, SPDRP_DEVICEDESC)
-            .filter(|d| !d.is_empty()),
-    };
+    let manufacturer =
+        trim_manufacturer(device_registry_string(device_list, device_info, SPDRP_MFG));
+    let product = pick_product(
+        device_registry_string(device_list, device_info, SPDRP_FRIENDLYNAME),
+        device_registry_string(device_list, device_info, SPDRP_DEVICEDESC),
+    );
     Some(UsbPortInfo {
         vid: id.vid,
         pid: id.pid,

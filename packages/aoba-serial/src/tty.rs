@@ -23,6 +23,11 @@ pub struct TTYPort {
     inner: serial2::SerialPort,
     port_name: Option<String>,
     exclusive: bool,
+    /// Whether this handle is the one that acquired the exclusive flag:
+    /// only that handle clears `TIOCEXCL` on drop. A `try_clone` duplicate
+    /// reports the same exclusivity but never clears the flag under the
+    /// surviving original.
+    exclusive_owner: bool,
 }
 
 impl TTYPort {
@@ -30,9 +35,9 @@ impl TTYPort {
     ///
     /// `path` should be the path to a TTY device, e.g. `/dev/ttyS0`.
     ///
-    /// Exclusivity is only taken when the builder asks for it (see
-    /// [`SerialPortBuilder::exclusive`]); unlike `serialport` 4 this crate
-    /// defaults to non-exclusive and takes no `flock` in that case.
+    /// Exclusivity follows the builder ([`SerialPortBuilder::exclusive`],
+    /// default `true`): an exclusive open takes `TIOCEXCL` plus an exclusive
+    /// `flock`, a non-exclusive open a shared `flock` — as in `serialport` 4.
     ///
     /// ## Errors
     ///
@@ -49,10 +54,35 @@ impl TTYPort {
             inner,
             port_name: Some(builder.path.clone()),
             exclusive: false,
+            exclusive_owner: false,
         };
         native::set_timeout(&mut port.inner, builder.timeout)?;
         port.set_exclusive(builder.exclusive)?;
         Ok(port)
+    }
+
+    /// Open the port exactly as [`TTYPort::open`] does — settings, timeout
+    /// and the builder's exclusivity (default `true`: `TIOCEXCL` plus an
+    /// exclusive `flock`) — but hand the backend port to the async stream.
+    ///
+    /// The caller takes over the drop duty: when the returned flag is
+    /// `true`, the stream must clear `TIOCEXCL` before the descriptor is
+    /// closed (Linux keeps the flag across `close(2)`), the way [`Drop`]
+    /// does here. tokio-serial's path reached the same exclusivity through
+    /// `serialport`'s `TTYPort::open`.
+    pub(crate) fn open_for_async(
+        builder: &SerialPortBuilder,
+    ) -> io::Result<(serial2::SerialPort, bool)> {
+        let port = Self::open(builder)?;
+        let exclusive = port.exclusive_owner;
+        // Move the backend port (and the name, only to drop it) out without
+        // running this type's `drop`: the stream owns the flag from here.
+        let slot = std::mem::ManuallyDrop::new(port);
+        // SAFETY: `slot` is never dropped, so each field is read exactly once.
+        let (inner, port_name) =
+            unsafe { (std::ptr::read(&slot.inner), std::ptr::read(&slot.port_name)) };
+        drop(port_name);
+        Ok((inner, exclusive))
     }
 
     /// Create a pair of pseudo serial terminals, for in-process loopback
@@ -76,50 +106,20 @@ impl TTYPort {
             inner: a,
             port_name: None,
             exclusive: false,
+            exclusive_owner: false,
         };
-        let slave_path = master.ptsname_path();
+        let slave_path = ptsname_path(master.inner.as_raw_fd());
         let mut slave = Self {
             inner: b,
             port_name: slave_path,
             exclusive: false,
+            exclusive_owner: false,
         };
         const PAIR_TIMEOUT: Duration = Duration::from_millis(100);
         native::set_timeout(&mut master.inner, PAIR_TIMEOUT)?;
         native::set_timeout(&mut slave.inner, PAIR_TIMEOUT)?;
         slave.set_exclusive(true)?;
         Ok((master, slave))
-    }
-
-    /// The slave path of this (master) pseudo-terminal, via `ptsname_r`
-    /// (Linux/OpenHarmony) or `ptsname` (Apple; single-threaded use).
-    fn ptsname_path(&self) -> Option<String> {
-        use std::os::unix::io::AsRawFd;
-        let fd = self.inner.as_raw_fd();
-
-        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-        {
-            let mut buffer = vec![0u8; 128];
-            let rc = unsafe { libc::ptsname_r(fd, buffer.as_mut_ptr().cast(), buffer.len()) };
-            if rc < 0 {
-                return None;
-            }
-            let len = buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len());
-            Some(String::from_utf8_lossy(&buffer[..len]).into_owned())
-        }
-
-        #[cfg(any(target_os = "macos", target_os = "ios"))]
-        {
-            // Apple libc only exposes the thread-unsafe `ptsname`; pair() is
-            // called from single-threaded setup code.
-            let ptr = unsafe { libc::ptsname(fd) };
-            if ptr.is_null() {
-                return None;
-            }
-            let path = unsafe { std::ffi::CStr::from_ptr(ptr) }
-                .to_string_lossy()
-                .into_owned();
-            Some(path)
-        }
     }
 
     /// Sets the exclusivity mode of the port.
@@ -169,6 +169,7 @@ impl TTYPort {
             }
         }
         self.exclusive = exclusive;
+        self.exclusive_owner = exclusive;
         Ok(())
     }
 
@@ -205,11 +206,17 @@ impl std::os::unix::io::IntoRawFd for TTYPort {
 /// set it.
 impl std::os::unix::io::FromRawFd for TTYPort {
     unsafe fn from_raw_fd(fd: RawFd) -> Self {
-        Self {
+        let mut port = Self {
             inner: unsafe { serial2::SerialPort::from_raw_fd(fd) },
             port_name: None,
             exclusive: false,
-        }
+            exclusive_owner: false,
+        };
+        // serialport 4 gives a port built from a raw descriptor a 100 ms
+        // timeout; the backend's own default would be 3 s. Best-effort:
+        // this constructor cannot fail.
+        let _ = native::set_timeout(&mut port.inner, Duration::from_millis(100));
+        port
     }
 }
 
@@ -307,6 +314,7 @@ impl SerialPort for TTYPort {
             inner: self.inner.try_clone()?,
             port_name: self.port_name.clone(),
             exclusive: self.exclusive,
+            exclusive_owner: false,
         }))
     }
 
@@ -378,8 +386,56 @@ impl Drop for TTYPort {
         // descriptor is closed (measured: a later open(2) fails with EBUSY),
         // so clear it best-effort before the descriptor goes; the flock is
         // released by close(2) itself.
-        if self.exclusive {
+        // Only the handle that acquired the flag clears it: a `try_clone`
+        // duplicate shares the open file description, and clearing under the
+        // surviving original would hand the port to the next opener.
+        if self.exclusive_owner {
             let _ = unsafe { tiocexcl(self.inner.as_raw_fd(), false) };
         }
+    }
+}
+
+/// Clear the tty's exclusive-use flag (`TIOCNXCL`), best-effort, for a
+/// descriptor whose owner is about to close it (the async stream's drop).
+///
+/// # Safety
+///
+/// `fd` must be an open file descriptor.
+#[cfg(unix)]
+pub(crate) unsafe fn clear_tiocexcl(fd: std::os::unix::io::RawFd) {
+    let _ = tiocexcl(fd, false);
+}
+
+/// The slave path of a pty master descriptor: `ptsname_r` where libc has
+/// it (Linux, OpenHarmony), otherwise the thread-unsafe `ptsname` behind a
+/// process-wide lock — `pair()` is public and the test suite calls it from
+/// many threads, so the static result buffer must not race.
+#[cfg(unix)]
+pub(crate) fn ptsname_path(fd: std::os::unix::io::RawFd) -> Option<String> {
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    {
+        let mut buffer = vec![0u8; 128];
+        let rc = unsafe { libc::ptsname_r(fd, buffer.as_mut_ptr().cast(), buffer.len()) };
+        if rc < 0 {
+            return None;
+        }
+        let len = buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len());
+        Some(String::from_utf8_lossy(&buffer[..len]).into_owned())
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    {
+        static PTSNAME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = PTSNAME_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let ptr = unsafe { libc::ptsname(fd) };
+        if ptr.is_null() {
+            return None;
+        }
+        let path = unsafe { std::ffi::CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned();
+        Some(path)
     }
 }

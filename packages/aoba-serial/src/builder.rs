@@ -16,8 +16,8 @@ use crate::types::{DataBits, FlowControl, Parity, StopBits};
 /// ports a little easier.
 ///
 /// Defaults: 8 data bits, no parity, one stop bit, no flow control,
-/// timeout `Duration::ZERO`, no exclusivity (see
-/// [`SerialPortBuilder::exclusive`] for the flip against `serialport` 4).
+/// timeout `Duration::ZERO`, exclusivity on (see
+/// [`SerialPortBuilder::exclusive`]; the same default as `serialport` 4).
 ///
 /// To open a new serial port:
 /// ```no_run

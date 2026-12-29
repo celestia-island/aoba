@@ -21,10 +21,20 @@
 //!
 //! # Timeouts
 //!
-//! The async I/O path is readiness-based; the builder timeout passed to
-//! [`SerialStream::open_with`] bounds the backend's own poll window after
-//! a readiness wake-up. Bound end-to-end latency with
-//! `tokio::time::timeout`.
+//! The async I/O path is readiness-based: on Unix the builder timeout is
+//! not applied to the port (a read returns as soon as data is ready, so
+//! there is no blocking wait to bound), and on Windows the port is opened
+//! with infinite timeouts for the same reason. Bound end-to-end latency
+//! with `tokio::time::timeout`.
+//!
+//! # Exclusivity
+//!
+//! [`SerialStream::open`] applies the builder's exclusivity exactly like
+//! the synchronous open: on Unix the default `exclusive = true` takes
+//! `TIOCEXCL` plus an exclusive `flock`, and the stream clears the flag on
+//! drop; on Windows the handle is opened with `share_mode = 0`. A stream
+//! opened on a port another holder has exclusively opened therefore
+//! refuses the same way `TTYPort` does.
 
 #[cfg(unix)]
 use std::task::ready;
@@ -47,6 +57,12 @@ pub struct SerialStream {
     #[cfg(unix)]
     inner: tokio::io::unix::AsyncFd<serial2::SerialPort>,
 
+    /// Unix: this stream set `TIOCEXCL` at open and clears it on drop
+    /// (the builder's exclusivity, default `true`, like the synchronous
+    /// open and like tokio-serial's path through `serialport`'s TTYPort).
+    #[cfg(unix)]
+    exclusive: bool,
+
     #[cfg(windows)]
     inner: tokio::net::windows::named_pipe::NamedPipeClient,
 }
@@ -63,13 +79,11 @@ impl SerialStream {
     pub fn open(builder: &SerialPortBuilder) -> io::Result<Self> {
         #[cfg(unix)]
         {
-            let port = serial2::SerialPort::open(builder.path.as_str(), |settings| {
-                let mut settings = settings;
-                crate::types::apply_settings(&mut settings, builder)?;
-                Ok(settings)
-            })?;
-            let stream = Self::from_serial2(port)?;
-            Ok(stream)
+            // Same open as the synchronous path: settings, timeout and the
+            // builder's exclusivity (TIOCEXCL + flock, default true), so a
+            // stream opened on a held port refuses like `TTYPort` does.
+            let (port, exclusive) = crate::TTYPort::open_for_async(builder)?;
+            Self::from_serial2(port, exclusive)
         }
 
         #[cfg(windows)]
@@ -77,7 +91,9 @@ impl SerialStream {
             // The handle comes from the same share_mode-0, overlapped open
             // the synchronous COMPort uses.
             let port = crate::com::open_serial2_with_share_none(builder)?;
-            Self::from_serial2(port)
+            // Exclusivity was decided at `CreateFileW` (`share_mode = 0`);
+            // there is no flag to clear on drop.
+            Self::from_serial2(port, false)
         }
 
         #[cfg(not(any(unix, windows)))]
@@ -94,8 +110,9 @@ impl SerialStream {
     /// baud rate.
     ///
     /// `port` is the device path (e.g. `/dev/ttyUSB0` or `COM3`); the
-    /// `timeout` bounds the backend's poll window after a readiness
-    /// wake-up (see the module docs).
+    /// `timeout` is applied to the backend port object for parity with the
+    /// synchronous API, but the readiness-based I/O path never blocks on it
+    /// (see the module docs).
     ///
     /// # Errors
     ///
@@ -116,7 +133,7 @@ impl SerialStream {
     #[cfg(unix)]
     pub fn pair() -> io::Result<(Self, Self)> {
         let (a, b) = serial2::SerialPort::pair()?;
-        Ok((Self::from_serial2(a)?, Self::from_serial2(b)?))
+        Ok((Self::from_serial2(a, false)?, Self::from_serial2(b, false)?))
     }
 
     /// Attempt to clone the stream. Both clones share the underlying port.
@@ -128,13 +145,15 @@ impl SerialStream {
     pub fn try_clone(&self) -> io::Result<Self> {
         #[cfg(unix)]
         {
+            // A dup of the descriptor shares the open file description; the
+            // flag-clearing duty stays with the original stream.
             let port = self.inner.get_ref().try_clone()?;
-            Self::from_serial2(port)
+            Self::from_serial2(port, false)
         }
 
         #[cfg(windows)]
         {
-            self.with_raw(|raw| Self::from_serial2(raw.try_clone()?))
+            self.with_raw(|raw| Self::from_serial2(raw.try_clone()?, false))
         }
 
         #[cfg(not(any(unix, windows)))]
@@ -151,7 +170,8 @@ impl SerialStream {
     /// `FILE_FLAG_OVERLAPPED`, which `NamedPipeClient::from_raw_handle`
     /// requires, and the pipe client closes it on drop.
     #[cfg(any(unix, windows))]
-    fn from_serial2(port: serial2::SerialPort) -> io::Result<Self> {
+    #[cfg_attr(not(unix), allow(unused_variables))]
+    fn from_serial2(port: serial2::SerialPort, exclusive: bool) -> io::Result<Self> {
         #[cfg(unix)]
         {
             use tokio::io::Interest;
@@ -165,6 +185,7 @@ impl SerialStream {
             let interest = Interest::READABLE | Interest::WRITABLE;
             Ok(Self {
                 inner: unsafe { tokio::io::unix::AsyncFd::register_with_interest(port, interest)? },
+                exclusive,
             })
         }
 
@@ -176,16 +197,20 @@ impl SerialStream {
             let mut port = port;
             port.set_read_timeout(Duration::from_millis(u32::MAX.into()))?;
             port.set_write_timeout(Duration::from_millis(u32::MAX.into()))?;
+            use std::mem::ManuallyDrop;
             use std::os::windows::io::AsRawHandle;
+            // From here the serial2 object never closes the handle: on Ok the
+            // pipe client owns it, on Err the pipe client's own drop (or
+            // mio's) already closed it while unregistering. Without this, a
+            // failed registration (`?`) would also drop `port` and close the
+            // handle a second time.
+            let port = ManuallyDrop::new(port);
             let handle = port.as_raw_handle();
             // SAFETY: `handle` is a valid overlapped-mode serial-port
             // handle; `from_raw_handle` takes ownership of closing it.
             let inner = unsafe {
                 tokio::net::windows::named_pipe::NamedPipeClient::from_raw_handle(handle)?
             };
-            // Ownership of the handle moved to `inner`; never close it from
-            // the serial2 side.
-            std::mem::forget(port);
             Ok(Self { inner })
         }
     }
@@ -259,6 +284,7 @@ impl AsyncRead for SerialStream {
                     buf.advance(n);
                     return Poll::Ready(Ok(()));
                 }
+                Ok(Err(err)) if err.kind() == io::ErrorKind::Interrupted => continue,
                 Ok(Err(err)) => return Poll::Ready(Err(err)),
                 Err(_would_block) => continue,
             }
@@ -291,6 +317,8 @@ impl AsyncWrite for SerialStream {
                 }
             });
             match result {
+                // EINTR: retry, like mio-serial's `uninterruptibly!`
+                Ok(Err(err)) if err.kind() == io::ErrorKind::Interrupted => continue,
                 Ok(n) => return Poll::Ready(n),
                 Err(_would_block) => continue,
             }
@@ -303,10 +331,9 @@ impl AsyncWrite for SerialStream {
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        // tokio-serial semantics: flush, then Ok — never the ENOTSOCK that
-        // raw serial2-tokio reports here.
-        let _ = self.get_mut().backend_flush();
-        Poll::Ready(Ok(()))
+        // tokio-serial semantics: flush and propagate its error — never the
+        // ENOTSOCK that raw serial2-tokio reports here.
+        Poll::Ready(self.get_mut().backend_flush())
     }
 }
 
@@ -337,9 +364,8 @@ impl AsyncWrite for SerialStream {
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        // tokio-serial semantics: flush, then Ok.
-        let _ = self.get_mut().backend_flush();
-        Poll::Ready(Ok(()))
+        // tokio-serial semantics: flush and propagate its error.
+        Poll::Ready(self.get_mut().backend_flush())
     }
 }
 
@@ -383,6 +409,36 @@ mod tests {
         assert_eq!(&buf, b"q");
     }
 
+    /// The builder's exclusivity (default `true`) applies to the async open
+    /// exactly as to the synchronous one: while the stream lives, a second
+    /// open of the port is refused by open(2) (`TIOCEXCL` → `EBUSY`), and
+    /// dropping the stream clears the flag so the port is openable again.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn exclusive_stream_refuses_other_opens_and_clears_on_drop() {
+        let (master, _slave) = crate::TTYPort::pair().expect("pty pair");
+        let slave_path = {
+            let mut slave = _slave;
+            slave
+                .set_exclusive(false)
+                .expect("release the pair's slave lock");
+            crate::SerialPort::name(&slave).expect("slave path")
+        };
+        let _master = master;
+        let stream = SerialStream::open(&crate::new(&slave_path, 9600))
+            .expect("first (exclusive) async open");
+        let refused = SerialStream::open(&crate::new(&slave_path, 9600))
+            .expect_err("second async open must conflict");
+        assert_eq!(
+            refused.raw_os_error(),
+            Some(libc::EBUSY),
+            "TIOCEXCL must make open(2) fail with EBUSY: {refused}"
+        );
+        drop(stream);
+        SerialStream::open(&crate::new(&slave_path, 9600))
+            .expect("port openable again after the exclusive stream is dropped");
+    }
+
     #[tokio::test]
     async fn try_clone_shares_the_port() {
         let (a, mut b) = SerialStream::pair().unwrap();
@@ -402,5 +458,21 @@ mod tests {
         let mut buf = [0u8; 1];
         let result = tokio::time::timeout(Duration::from_millis(50), a.read(&mut buf)).await;
         assert!(result.is_err(), "a silent peer must not yield data");
+    }
+}
+
+#[cfg(unix)]
+impl Drop for SerialStream {
+    fn drop(&mut self) {
+        // Linux keeps the `TIOCEXCL` flag on the tty after the last
+        // descriptor is closed; the synchronous port clears it in its own
+        // `drop`, and so does the stream. The `flock` is released by
+        // close(2) itself.
+        if self.exclusive {
+            use std::os::unix::io::AsRawFd;
+            // SAFETY: the descriptor is open until `inner` is dropped after
+            // this method returns.
+            unsafe { crate::tty::clear_tiocexcl(self.inner.get_ref().as_raw_fd()) };
+        }
     }
 }

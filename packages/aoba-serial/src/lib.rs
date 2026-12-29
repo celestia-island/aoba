@@ -4,8 +4,8 @@
 //! `serialport` 4.x dependency chain. `serialport` 4.10.1 pins `nix 0.26`,
 //! which does not compile for `aarch64-unknown-linux-ohos` (OpenHarmony),
 //! and upstream declined the `nix` bump for MSRV reasons. The backend here,
-//! [`serial2`] + [`serial2_tokio`], has no `nix` and compiles unmodified for
-//! OpenHarmony.
+//! [`serial2`] (with the tokio stream built on it in this crate), has no
+//! `nix` and compiles unmodified for OpenHarmony.
 //!
 //! The public surface mirrors `serialport` 4 so consumers switch with a
 //! mechanical `use`-path change:

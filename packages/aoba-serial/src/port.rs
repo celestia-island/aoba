@@ -22,8 +22,8 @@ use crate::types::{ClearBuffer, DataBits, FlowControl, Parity, StopBits};
 pub trait SerialPort: Send + io::Read + io::Write {
     /// Returns the name of this port if it exists.
     ///
-    /// This is the device path the port was opened with; ports created with
-    /// [`TTYPort::pair`] have no name.
+    /// This is the device path the port was opened with; of a
+    /// [`TTYPort::pair`] only the slave end has one (its `ptsname` path).
     ///
     /// [`TTYPort::pair`]: crate::TTYPort::pair
     fn name(&self) -> Option<String>;

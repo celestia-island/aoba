@@ -1,8 +1,8 @@
 //! Port enumeration ([`available_ports`]) and the pure parsers it relies on.
 //!
-//! - Unix (non-Apple): `/dev` name scan for `ttyUSB*`/`ttyACM*`/`ttyS*`,
-//!   enriched with USB metadata from sysfs when the tty has a USB device
-//!   ancestor. No shell-out and no libudev, so it also works on OpenHarmony
+//! - Unix (non-Apple): the absolute `/dev/...` name set from the `serial2`
+//!   backend (backed by `/sys/class/tty`), enriched with USB metadata from
+//!   sysfs when the tty has a USB device ancestor. No shell-out and no libudev, so it also works on OpenHarmony
 //!   (where it may legitimately return an empty list).
 //! - Apple: `/dev/tty.*`/`/dev/cu.*` names, type `Unknown`.
 //! - Windows: see `enumerate_windows.rs`.
@@ -90,10 +90,10 @@ mod unix {
     }
 
     /// Linux / OpenHarmony / other Unix: take the name set from the
-    /// `serial2` backend's own enumeration (absolute `/dev/...` paths with
-    /// its char-device filtering, so it degrades to an empty list rather
-    /// than an error on images without the usual nodes) and enrich each tty
-    /// with sysfs USB-ancestor metadata. The paths stay absolute —
+    /// `serial2` backend's own enumeration (it reads `/sys/class/tty`, so
+    /// an image without sysfs yields an error, as serialport 4's sysfs walk
+    /// does; the usual nodes are filtered to char devices) and enrich each
+    /// tty with sysfs USB-ancestor metadata. The paths stay absolute —
     /// `serialport` 4 and `serial2` both return `/dev/...`, and consumers
     /// pass them straight back into `new(name, baud)`.
     #[cfg(not(any(target_os = "macos", target_os = "ios")))]
@@ -200,6 +200,32 @@ pub(crate) fn keep_port_name(name: &str) -> bool {
     !name.to_ascii_uppercase().starts_with("LPT")
 }
 
+/// Manufacturer string as serialport 4 reports it: `SPDRP_MFG` carries a
+/// `;provider` tail on some drivers — keep the last segment, trimmed, and
+/// drop the value when nothing is left (pure, unit-tested everywhere).
+#[cfg(any(windows, test))]
+pub(crate) fn trim_manufacturer(mfg: Option<String>) -> Option<String> {
+    mfg.map(|mfg| match mfg.rsplit(';').next() {
+        Some(tail) => tail.trim().to_owned(),
+        None => mfg,
+    })
+    .filter(|m| !m.is_empty())
+}
+
+/// Product string as serialport 4 reports it: the friendly name when the
+/// driver provides one, otherwise the device description; empty values
+/// fall through and an all-empty pair yields `None` (pure).
+#[cfg(any(windows, test))]
+pub(crate) fn pick_product(
+    friendly_name: Option<String>,
+    device_description: Option<String>,
+) -> Option<String> {
+    match friendly_name {
+        Some(name) if !name.is_empty() => Some(name),
+        _ => device_description.filter(|d| !d.is_empty()),
+    }
+}
+
 // ---------------------------------------------------------------------
 // Windows device-instance IDs (pure parsing, unit-tested everywhere)
 
@@ -221,7 +247,8 @@ pub(crate) struct UsbDeviceId {
 /// - `USB\VID_1D50&PID_6018&MI_00\6&A694CA9&0&0000` — composite child:
 ///   VID/PID only; the caller resolves the serial from the parent device.
 /// - `USB\VID_1D50&PID_6018\6&2E50D0C8&0&0000` — parent without serial:
-///   the generated instance segment is reported as-is (best effort).
+///   the generated locator reports only its first segment ("6"), as
+///   serialport 4 does.
 /// - `FTDIBUS\VID_0403+PID_6001+A702TB52A\0000` — FTDI: serial embedded
 ///   in the enumerator-specific segment after `+`.
 ///
@@ -372,6 +399,32 @@ mod tests {
         assert!(devnode_is_healthy(0x2)); // DN_DRIVER_LOADED only
         assert!(!devnode_is_healthy(DN_HAS_PROBLEM));
         assert!(!devnode_is_healthy(0x400 | 0x2));
+    }
+
+    #[test]
+    fn windows_metadata_fields_follow_serialport() {
+        // SPDRP_MFG keeps the provider tail trimmed; an empty result is None
+        assert_eq!(
+            trim_manufacturer(Some("Silicon Labs;Microsoft".into())).as_deref(),
+            Some("Microsoft")
+        );
+        assert_eq!(
+            trim_manufacturer(Some("  FTDI  ".into())).as_deref(),
+            Some("FTDI")
+        );
+        assert_eq!(trim_manufacturer(Some("   ".into())), None);
+        assert_eq!(trim_manufacturer(None), None);
+        // product: friendly name wins, description is the fallback
+        assert_eq!(
+            pick_product(Some("CP210x".into()), Some("USB Serial".into())).as_deref(),
+            Some("CP210x")
+        );
+        assert_eq!(
+            pick_product(Some(String::new()), Some("USB Serial".into())).as_deref(),
+            Some("USB Serial")
+        );
+        assert_eq!(pick_product(None, Some(String::new())), None);
+        assert_eq!(pick_product(None, None), None);
     }
 
     #[test]

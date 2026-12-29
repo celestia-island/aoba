@@ -36,19 +36,14 @@ fn slave_path_of(master: &TTYPort) -> String {
     path
 }
 
-/// macOS libc only exposes the thread-unsafe `ptsname`; the tests are
-/// single-threaded, so its static buffer is fine there.
+/// macOS libc only exposes the thread-unsafe `ptsname`; the crate's
+/// process-wide lock (`tty::ptsname_path`) keeps its static buffer safe
+/// under the parallel test threads.
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 fn slave_path_of(master: &TTYPort) -> String {
     use std::os::unix::io::AsRawFd;
-    let ptr = unsafe { libc::ptsname(master.as_raw_fd()) };
-    assert!(
-        !ptr.is_null(),
-        "ptsname failed: the pty environment this test relies on is missing",
-    );
-    let path = unsafe { std::ffi::CStr::from_ptr(ptr) }
-        .to_string_lossy()
-        .into_owned();
+    let path = crate::tty::ptsname_path(master.as_raw_fd())
+        .expect("ptsname failed: the pty environment this test relies on is missing");
     assert!(
         path.starts_with("/dev/ttys") || path.starts_with("/dev/pts/"),
         "expected a pty slave path, got {path:?} — no pty allocator available in this lane",
@@ -191,7 +186,13 @@ fn exclusive_open_conflicts() {
         .timeout(Duration::from_millis(100))
         .exclusive(true)
         .open();
-    assert!(second.is_err(), "second exclusive open must conflict");
+    let err = second.expect_err("second exclusive open must conflict");
+    // the refusal comes from open(2) itself (TIOCEXCL), not from flock
+    assert_eq!(
+        err.raw_os_error(),
+        Some(libc::EBUSY),
+        "TIOCEXCL must make open(2) fail with EBUSY: {err}"
+    );
     let plain = new(&slave_path, 9600).open();
     assert!(
         plain.is_err(),
