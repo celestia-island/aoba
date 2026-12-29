@@ -1,8 +1,9 @@
 name: Publish crates.io
 
-# Publishes both workspace members: `aoba-proto` first, then `aoba`
-# (which depends on it). The crates.io token is an *environment* secret on
-# this repository's `release` environment, so only the job below can read it.
+# Publishes the workspace members bottom-up: `aoba-serial` first, then
+# `aoba-proto`, then `aoba` (each step depends on the one before it). The
+# crates.io token is an *environment* secret on this repository's `release`
+# environment, so only the job below can read it.
 on:
   push:
     tags: [v*]
@@ -32,6 +33,51 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+
+      # `aoba-serial` must land before `aoba-proto` (the protocol crate
+      # depends on it). It publishes on its own 0.1.x line while the repo
+      # shares one `v*` tag stream, so every re-tag would otherwise fail on
+      # "already published": read the sparse index first and skip when the
+      # manifest version is already listed.
+      - name: Publish aoba-serial
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          want="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="aoba-serial") | .version')"
+          idx_url="https://index.crates.io/ao/ba/aoba-serial"
+          echo "aoba-serial manifest version: $want (index: $idx_url)"
+          idx="$(mktemp)"
+          trap 'rm -f "$idx"' EXIT
+          # A 404 (never published) fails the curl, which falls through to the
+          # publish; a listing without our version does the same.
+          if curl -fsSL -A "celestia-aoba-publish" "$idx_url" -o "$idx" 2>/dev/null; then
+            if grep -q "\"vers\":\"$want\"" "$idx"; then
+              echo "aoba-serial $want is already listed in the index — skipping publish"
+              exit 0
+            fi
+          fi
+          cargo publish -p aoba-serial
+
+      - name: Wait for the index to list aoba-serial
+        run: |
+          set -euo pipefail
+          want="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="aoba-serial") | .version')"
+          idx_url="https://index.crates.io/ao/ba/aoba-serial"
+          echo "waiting for aoba-serial $want at $idx_url"
+          idx="$(mktemp)"
+          trap 'rm -f "$idx"' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsSL -A "celestia-aoba-publish" "$idx_url" -o "$idx" 2>/dev/null; then
+              if grep -q "\"vers\":\"$want\"" "$idx"; then
+                echo "index lists aoba-serial $want after ~$((i*5))s"
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "aoba-serial $want never appeared in the index" >&2
+          exit 1
 
       # `aoba-proto` must land before `aoba`: cargo verifies that every
       # non-dev dependency resolves against the registry, so packaging the
