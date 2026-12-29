@@ -1,15 +1,18 @@
 //! Unix backend: [`TTYPort`], the `serialport`-4-shaped wrapper over
 //! `serial2::SerialPort` with `pair()` and exclusivity support.
 
-use std::io;
-use std::os::unix::io::AsRawFd;
-use std::os::unix::io::RawFd;
-use std::time::Duration;
+use std::{
+    io,
+    os::unix::io::{AsRawFd, RawFd},
+    time::Duration,
+};
 
-use crate::builder::SerialPortBuilder;
-use crate::native;
-use crate::types::{ClearBuffer, DataBits, FlowControl, Parity, StopBits};
-use crate::SerialPort;
+use crate::{
+    builder::SerialPortBuilder,
+    native,
+    types::{ClearBuffer, DataBits, FlowControl, Parity, StopBits},
+    SerialPort,
+};
 
 /// A TTY-based serial port on Unix (Linux, OpenHarmony, macOS, ...).
 ///
@@ -48,18 +51,20 @@ impl TTYPort {
             exclusive: false,
         };
         native::set_timeout(&mut port.inner, builder.timeout)?;
-        if builder.exclusive {
-            port.set_exclusive(true)?;
-        }
+        port.set_exclusive(builder.exclusive)?;
         Ok(port)
     }
 
     /// Create a pair of pseudo serial terminals, for in-process loopback
-    /// testing (same role as `serialport` 4's `TTYPort::pair`).
+    /// testing (same role and shape as `serialport` 4's `TTYPort::pair`).
     ///
-    /// Both ends are set to raw mode by the backend. Neither end has a
-    /// port name ([`SerialPort::name`] returns `None`), and exclusivity is
-    /// irrelevant for PTYs.
+    /// Like `serialport` 4, both ends come up with a 100 ms timeout, the
+    /// slave end reports the master's `ptsname` path as its port name (the
+    /// master end has none), and the slave end opens with the default
+    /// exclusivity (true). The master end stays non-exclusive: on Linux
+    /// every pty master hangs off the single shared `/dev/ptmx` inode, so
+    /// an exclusive `flock` there would collide with every other pty in
+    /// the process (and in parallel test runs).
     ///
     /// ## Errors
     ///
@@ -67,39 +72,81 @@ impl TTYPort {
     /// allocated or opened.
     pub fn pair() -> io::Result<(Self, Self)> {
         let (a, b) = serial2::SerialPort::pair()?;
-        Ok((
-            Self {
-                inner: a,
-                port_name: None,
-                exclusive: false,
-            },
-            Self {
-                inner: b,
-                port_name: None,
-                exclusive: false,
-            },
-        ))
+        let mut master = Self {
+            inner: a,
+            port_name: None,
+            exclusive: false,
+        };
+        let slave_path = master.ptsname_path();
+        let mut slave = Self {
+            inner: b,
+            port_name: slave_path,
+            exclusive: false,
+        };
+        const PAIR_TIMEOUT: Duration = Duration::from_millis(100);
+        native::set_timeout(&mut master.inner, PAIR_TIMEOUT)?;
+        native::set_timeout(&mut slave.inner, PAIR_TIMEOUT)?;
+        slave.set_exclusive(true)?;
+        Ok((master, slave))
+    }
+
+    /// The slave path of this (master) pseudo-terminal, via `ptsname_r`
+    /// (Linux/OpenHarmony) or `ptsname` (Apple; single-threaded use).
+    fn ptsname_path(&self) -> Option<String> {
+        use std::os::unix::io::AsRawFd;
+        let fd = self.inner.as_raw_fd();
+
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        {
+            let mut buffer = vec![0u8; 128];
+            let rc = unsafe { libc::ptsname_r(fd, buffer.as_mut_ptr().cast(), buffer.len()) };
+            if rc < 0 {
+                return None;
+            }
+            let len = buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len());
+            Some(String::from_utf8_lossy(&buffer[..len]).into_owned())
+        }
+
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        {
+            // Apple libc only exposes the thread-unsafe `ptsname`; pair() is
+            // called from single-threaded setup code.
+            let ptr = unsafe { libc::ptsname(fd) };
+            if ptr.is_null() {
+                return None;
+            }
+            let path = unsafe { std::ffi::CStr::from_ptr(ptr) }
+                .to_string_lossy()
+                .into_owned();
+            Some(path)
+        }
     }
 
     /// Sets the exclusivity mode of the port.
     ///
-    /// When `exclusive` is `true`, `TIOCEXCL` is applied and an exclusive
-    /// (`LOCK_EX | LOCK_NB`) `flock` is taken on the file descriptor; both
-    /// fail with the OS error if the port is already held exclusively by
-    /// another process. When `false`, `TIOCNXCL` is applied and the `flock`
-    /// is released.
+    /// When `exclusive` is `true`, an exclusive (`LOCK_EX | LOCK_NB`)
+    /// `flock` is taken first and `TIOCEXCL` is applied second (a failed
+    /// `TIOCEXCL` rolls the flock back). When `false`, `TIOCNXCL` is applied
+    /// and the flock **downgrades to shared** (`LOCK_SH | LOCK_NB`), like
+    /// `serialport` 4 — a shared lock still lets a later exclusive open
+    /// detect this holder and refuse it.
     ///
     /// ## Errors
     ///
-    /// Returns an OS error if either the ioctl or the `flock` fails.
+    /// Returns an OS error if either the ioctl or the `flock` fails. A
+    /// `flock` refusal against an existing holder surfaces as
+    /// [`std::io::ErrorKind::WouldBlock`] (`serialport` 4 maps the same
+    /// `EWOULDBLOCK` to its own `ErrorKind::NoDevice`; this crate keeps the
+    /// OS kind).
     pub fn set_exclusive(&mut self, exclusive: bool) -> io::Result<()> {
         let fd = self.inner.as_raw_fd();
         if exclusive {
             // Take the flock first: it is the step that refuses a foreign
-            // lock holder, and failing it must leave the tty as it was.
-            // `TIOCEXCL` comes second and is rolled back (the flock released)
-            // if the ioctl fails, so a partial failure never leaves the device
-            // in exclusive mode with nobody holding it.
+            // lock holder (exclusive or shared), and failing it must leave
+            // the tty as it was. `TIOCEXCL` comes second and is rolled back
+            // (the flock released) if the ioctl fails, so a partial failure
+            // never leaves the device in exclusive mode with nobody holding
+            // it.
             let rc = unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) };
             if rc == -1 {
                 return Err(io::Error::last_os_error());
@@ -109,11 +156,14 @@ impl TTYPort {
                 return Err(err);
             }
         } else {
-            // Clear the ioctl flag first, then release the flock; the ioctl
-            // error is reported but the unlock still runs.
-            let ioctl = unsafe { tiocexcl(fd, false) };
-            let rc = unsafe { libc::flock(fd, libc::LOCK_UN) };
-            ioctl?;
+            // `serialport` 4 downgrades to a shared `flock` rather than
+            // releasing it: a shared lock still lets a later exclusive open
+            // detect this holder (it fails with
+            // `ErrorKind::WouldBlock`/`EBUSY` instead of silently succeeding).
+            // The ioctl runs first and its error is reported before touching
+            // the flock (same order as `serialport`).
+            unsafe { tiocexcl(fd, false) }?;
+            let rc = unsafe { libc::flock(fd, libc::LOCK_SH | libc::LOCK_NB) };
             if rc == -1 {
                 return Err(io::Error::last_os_error());
             }
@@ -132,6 +182,34 @@ impl TTYPort {
 impl AsRawFd for TTYPort {
     fn as_raw_fd(&self) -> RawFd {
         self.inner.as_raw_fd()
+    }
+}
+
+impl std::os::unix::io::IntoRawFd for TTYPort {
+    fn into_raw_fd(self) -> RawFd {
+        // `serialport` 4 does the same: hand the descriptor out and skip
+        // `Drop` (which would close it and clear TIOCEXCL).
+        let fd = self.inner.as_raw_fd();
+        std::mem::forget(self);
+        fd
+    }
+}
+
+/// Wrap a raw file descriptor as a `TTYPort`.
+///
+/// # Safety
+///
+/// `fd` must be an open tty file descriptor that the caller owns — the
+/// port takes ownership and closes it on drop. The exclusivity state is
+/// unknown and resets to non-exclusive; call [`TTYPort::set_exclusive`] to
+/// set it.
+impl std::os::unix::io::FromRawFd for TTYPort {
+    unsafe fn from_raw_fd(fd: RawFd) -> Self {
+        Self {
+            inner: unsafe { serial2::SerialPort::from_raw_fd(fd) },
+            port_name: None,
+            exclusive: false,
+        }
     }
 }
 

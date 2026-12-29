@@ -6,8 +6,10 @@
 //! the enumeration entry point. No test is `#[ignore]`d; every test
 //! asserts the condition it relies on.
 
-use std::io::{Read, Write};
-use std::time::{Duration, Instant};
+use std::{
+    io::{Read, Write},
+    time::{Duration, Instant},
+};
 
 use crate::{available_ports, new, ClearBuffer, DataBits, SerialPort, TTYPort};
 
@@ -144,6 +146,9 @@ fn bytes_to_read_and_clear() {
 fn builder_open_on_pty_slave_path() {
     let (master, _slave) = TTYPort::pair().unwrap();
     let slave_path = slave_path_of(&master);
+    // the pair's slave end holds TIOCEXCL on this tty; release it (the Drop
+    // clears the flag) so the builder open below can take exclusivity
+    drop(_slave);
 
     // the serialport-4 shape: new(path, baud).timeout(...).open()
     let mut port: Box<dyn SerialPort> = new(&slave_path, 9600)
@@ -167,52 +172,71 @@ fn builder_open_on_pty_slave_path() {
 fn exclusive_open_conflicts() {
     let (master, _slave) = TTYPort::pair().unwrap();
     let slave_path = slave_path_of(&master);
-    // TIOCEXCL fails with EBUSY while any other fd on the same tty is open
-    // (the pair's own slave end included), so release that first. The MASTER
-    // end must stay open: closing it destroys the slave device node.
+    // The pair marks its own ends exclusive, and a tty refuses open(2) with
+    // EBUSY while its TIOCEXCL flag is set, so release the slave end first.
+    // The MASTER end must stay open: closing it destroys the slave node
+    // (dropping the slave also clears its flag via `Drop`).
     drop(_slave);
 
-    // explicit exclusive open succeeds, a second open of any kind is blocked
-    // while the exclusive holder lives (TIOCEXCL blocks open(2) itself).
+    // the builder default is exclusive (serialport-4 parity)
     let mut first = new(&slave_path, 9600)
         .timeout(Duration::from_millis(100))
-        .exclusive(true)
         .open_native()
         .expect("first exclusive open");
 
-    // while the exclusive holder lives, TIOCEXCL blocks ANY further open of
-    // the device, exclusive or not
+    // while the exclusive holder lives, the tty refuses open(2) with EBUSY
+    // for ANY further open, exclusive or not (the TIOCEXCL flag blocks the
+    // open(2) itself, before flock could even run)
     let second = new(&slave_path, 9600)
         .timeout(Duration::from_millis(100))
         .exclusive(true)
         .open();
     assert!(second.is_err(), "second exclusive open must conflict");
     let plain = new(&slave_path, 9600).open();
-    assert!(plain.is_err(), "plain open must be blocked by TIOCEXCL too");
+    assert!(
+        plain.is_err(),
+        "plain open must be blocked while TIOCEXCL is set"
+    );
 
-    // set_exclusive(false) applies TIOCNXCL and releases the flock; after
-    // that, non-exclusive opens (the default here) do not conflict with each
-    // other
+    // set_exclusive(false) applies TIOCNXCL and DOWNGRADES the flock to
+    // shared (serialport-4 parity); after that, non-exclusive opens
+    // coexist happily
     first.set_exclusive(false).expect("release exclusivity");
-    let _a = new(&slave_path, 9600).open().unwrap();
-    let _b = new(&slave_path, 9600).open().unwrap();
+    let _a = new(&slave_path, 9600).exclusive(false).open().unwrap();
+    let _b = new(&slave_path, 9600).exclusive(false).open().unwrap();
+
+    // ...and the shared holder is exactly what a later exclusive open
+    // refuses (the flock half; TIOCEXCL is clear, so open(2) succeeds and
+    // the failure surfaces as ErrorKind::WouldBlock)
+    let refused = new(&slave_path, 9600).open_native();
+    let err = refused.expect_err("exclusive open must refuse a shared holder");
+    assert_eq!(
+        err.kind(),
+        std::io::ErrorKind::WouldBlock,
+        "unexpected kind: {err}"
+    );
 }
 
 #[test]
 fn set_exclusive_toggles() {
     let (master, _slave) = TTYPort::pair().unwrap();
     let slave_path = slave_path_of(&master);
+    // the pair's own slave end holds TIOCEXCL + LOCK_EX on this tty; release
+    // it (its Drop clears the flag) before opening anything else
+    drop(_slave);
     let mut port = crate::builder::new(&slave_path, 9600)
+        .exclusive(false)
         .open_native()
         .unwrap();
 
     assert!(!port.exclusive());
     port.set_exclusive(true).unwrap();
     assert!(port.exclusive());
+    // the non-exclusive set downgrades the flock to shared, not releases it
     port.set_exclusive(false).unwrap();
     assert!(!port.exclusive());
 
-    // re-acquire works after release
+    // re-acquire works after the downgrade
     port.set_exclusive(true).unwrap();
     assert!(port.exclusive());
 }
@@ -246,8 +270,7 @@ fn exclusive_open_refuses_a_foreign_shared_lock() {
         .timeout(Duration::from_millis(100))
         .exclusive(true)
         .open_native()
-        .err()
-        .expect("exclusive open must refuse while a foreign shared lock is held");
+        .expect_err("exclusive open must refuse while a foreign shared lock is held");
     assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock, "{err}");
 
     unsafe { libc::close(foreign) };
@@ -285,6 +308,8 @@ fn dropping_an_exclusive_port_clears_exclusive_mode() {
 fn settings_round_trip_on_pty() {
     let (master, _slave) = TTYPort::pair().unwrap();
     let slave_path = slave_path_of(&master);
+    // the pair's slave end holds TIOCEXCL on this tty; release it first
+    drop(_slave);
     let mut port = new(&slave_path, 9600).open_native().unwrap();
 
     // A PTY is the wrong fixture for the full settings matrix: its driver
@@ -311,16 +336,22 @@ fn settings_round_trip_on_pty() {
 }
 
 #[test]
-fn available_ports_is_ok_on_linux() {
+fn available_ports_returns_absolute_paths() {
     // May legitimately be empty (minimal images/OHOS); must not error.
     let ports = available_ports().unwrap();
     for p in &ports {
         assert!(!p.port_name.is_empty());
+        // serialport 4 and serial2 both return absolute device paths, and
+        // consumers pass them straight back into new(name, baud)
         assert!(
-            p.port_name.starts_with("ttyUSB")
-                || p.port_name.starts_with("ttyACM")
-                || p.port_name.starts_with("ttyS"),
-            "unexpected port name from the /dev scan: {}",
+            p.port_name.starts_with('/'),
+            "port name must be an absolute device path: {}",
+            p.port_name,
+        );
+        #[cfg(target_os = "linux")]
+        assert!(
+            p.port_name.starts_with("/dev/"),
+            "linux port names must live under /dev: {}",
             p.port_name,
         );
     }

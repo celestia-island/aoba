@@ -7,8 +7,7 @@
 //! [`TTYPort`]: crate::TTYPort
 //! [`COMPort`]: crate::COMPort
 
-use std::io;
-use std::time::Duration;
+use std::{io, time::Duration};
 
 use crate::types::{self, ClearBuffer, DataBits, FlowControl, Parity, StopBits};
 
@@ -83,6 +82,10 @@ pub(crate) fn set_stop_bits(port: &mut serial2::SerialPort, stop_bits: StopBits)
     port.set_configuration(&settings)
 }
 
+/// Sets both timeouts. The backend stores whole milliseconds on Unix
+/// (sub-millisecond values truncate) and clamps its Windows read timeout to
+/// at least 1 ms — `serialport` 4 reports a zero timeout as
+/// `Duration::ZERO`, this crate reports the clamped value.
 pub(crate) fn set_timeout(port: &mut serial2::SerialPort, timeout: Duration) -> io::Result<()> {
     port.set_read_timeout(timeout)?;
     port.set_write_timeout(timeout)

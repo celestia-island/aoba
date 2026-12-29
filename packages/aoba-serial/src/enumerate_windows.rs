@@ -1,32 +1,45 @@
 //! Windows port enumeration.
 //!
-//! SetupAPI over the `Ports` device class supplies the USB/PCI devices and
-//! their properties; the `HARDWARE\DEVICEMAP\SERIALCOMM` registry value
-//! list supplements the plain motherboard UARTs. VID/PID/serial come from
-//! the device instance ID (`enumerate::parse_usb_device_instance_id`),
-//! falling back to the parent device for composite (`MI_`) children.
+//! SetupAPI over the `Ports` AND `Modem` device classes supplies the
+//! USB/PCI devices and their properties (problem devices and `LPT*` names
+//! are skipped, like `serialport` 4); the `HARDWARE\DEVICEMAP\SERIALCOMM`
+//! registry value list supplements the plain motherboard UARTs.
+//! VID/PID/serial come from the device instance ID
+//! (`enumerate::parse_usb_device_instance_id`), falling back to the parent
+//! device for composite (`MI_`) children.
 
 use std::io;
 
-use windows_sys::core::{GUID, PCWSTR};
-use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
-    CM_Get_Device_IDW, CM_Get_Parent, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
-    SetupDiGetClassDevsW, SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceRegistryPropertyW,
-    SetupDiOpenDevRegKey, CR_SUCCESS, DICS_FLAG_GLOBAL, DIGCF_PRESENT, DIREG_DEV,
-    GUID_DEVCLASS_PORTS, HDEVINFO, MAX_DEVICE_ID_LEN, SPDRP_DEVICEDESC, SPDRP_MFG, SP_DEVINFO_DATA,
-};
-use windows_sys::Win32::Foundation::{ERROR_SUCCESS, INVALID_HANDLE_VALUE, WIN32_ERROR};
-use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE,
-    KEY_READ, REG_SZ,
+use windows_sys::{
+    core::{GUID, PCWSTR},
+    Win32::{
+        Devices::DeviceAndDriverInstallation::{
+            CM_Get_DevNode_Status, CM_Get_Device_IDW, CM_Get_Parent, SetupDiDestroyDeviceInfoList,
+            SetupDiEnumDeviceInfo, SetupDiGetClassDevsW, SetupDiGetDeviceInstanceIdW,
+            SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey, CR_SUCCESS, DICS_FLAG_GLOBAL,
+            DIGCF_PRESENT, DIREG_DEV, GUID_DEVCLASS_MODEM, GUID_DEVCLASS_PORTS, HDEVINFO,
+            MAX_DEVICE_ID_LEN, SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME, SPDRP_MFG, SP_DEVINFO_DATA,
+        },
+        Foundation::{ERROR_SUCCESS, INVALID_HANDLE_VALUE, WIN32_ERROR},
+        System::Registry::{
+            RegCloseKey, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE,
+            KEY_READ, REG_SZ,
+        },
+    },
 };
 
-use crate::enumerate::parse_usb_device_instance_id;
-use crate::info::{SerialPortInfo, SerialPortType, UsbPortInfo};
+use crate::{
+    enumerate::{devnode_is_healthy, keep_port_name, parse_usb_device_instance_id},
+    info::{SerialPortInfo, SerialPortType, UsbPortInfo},
+};
 
 pub(super) fn available_ports() -> io::Result<Vec<SerialPortInfo>> {
     let mut ports: Vec<SerialPortInfo> = Vec::new();
-    unsafe { collect_setupapi_ports(&mut ports)? };
+    // serialport 4 enumerates the Ports AND Modem device classes (USB/PCI
+    // serial adapters report under Ports, cellular modems under Modem).
+    for class_guid in [GUID_DEVCLASS_PORTS, GUID_DEVCLASS_MODEM] {
+        unsafe { collect_setupapi_ports(class_guid, &mut ports)? };
+    }
     unsafe { collect_serialcomm_ports(&mut ports) };
     Ok(ports)
 }
@@ -38,9 +51,12 @@ pub(super) fn available_ports() -> io::Result<Vec<SerialPortInfo>> {
 ///
 /// Standard Windows API safety: all handles are opened and closed here and
 /// buffers are plain PODs passed with their lengths.
-unsafe fn collect_setupapi_ports(ports: &mut Vec<SerialPortInfo>) -> io::Result<()> {
+unsafe fn collect_setupapi_ports(
+    class_guid: GUID,
+    ports: &mut Vec<SerialPortInfo>,
+) -> io::Result<()> {
     let device_list = SetupDiGetClassDevsW(
-        &GUID_DEVCLASS_PORTS,
+        &class_guid,
         std::ptr::null(),
         std::ptr::null_mut(),
         DIGCF_PRESENT,
@@ -65,9 +81,23 @@ unsafe fn collect_setupapi_ports(ports: &mut Vec<SerialPortInfo>) -> io::Result<
         }
         index += 1;
 
+        // A devnode that reported a problem code has no usable port behind
+        // it (serialport 4 skips those).
+        let mut status: u32 = 0;
+        let mut problem: u32 = 0;
+        if CM_Get_DevNode_Status(&mut status, &mut problem, device_info.DevInst, 0) == CR_SUCCESS
+            && !devnode_is_healthy(status)
+        {
+            continue;
+        }
+
         let Some(port_name) = dev_reg_port_name(device_list, &device_info) else {
             continue;
         };
+        // Parallel ports surface in the Ports class but are not serial.
+        if !keep_port_name(&port_name) {
+            continue;
+        }
 
         let port_type = match usb_info_for_device(device_list, &device_info) {
             Some(info) => SerialPortType::UsbPort(info),
@@ -107,8 +137,20 @@ unsafe fn usb_info_for_device(
         }
     }
 
-    let manufacturer = device_registry_string(device_list, device_info, SPDRP_MFG);
-    let product = device_registry_string(device_list, device_info, SPDRP_DEVICEDESC);
+    // serialport 4: manufacturer comes from SPDRP_MFG with the
+    // ";provider" tail trimmed, product from SPDRP_FRIENDLYNAME with the
+    // device description as fallback.
+    let manufacturer = device_registry_string(device_list, device_info, SPDRP_MFG)
+        .map(|mfg| match mfg.rsplit(';').next() {
+            Some(tail) => tail.trim().to_owned(),
+            None => mfg,
+        })
+        .filter(|m| !m.is_empty());
+    let product = match device_registry_string(device_list, device_info, SPDRP_FRIENDLYNAME) {
+        Some(name) if !name.is_empty() => Some(name),
+        _ => device_registry_string(device_list, device_info, SPDRP_DEVICEDESC)
+            .filter(|d| !d.is_empty()),
+    };
     Some(UsbPortInfo {
         vid: id.vid,
         pid: id.pid,

@@ -25,13 +25,15 @@
 //!
 //! # Deliberate differences from `serialport` 4
 //!
-//! - [`SerialPortBuilder::exclusive`] defaults to **false** (`serialport`
-//!   defaults to true on Unix). Consumers that relied on the implicit
-//!   exclusive default must call `.exclusive(true)` or `set_exclusive(true)`.
-//! - With `exclusive == false` this crate takes **no** `flock` at all
-//!   (`serialport` takes a shared flock; a shared flock would still block
-//!   other processes' exclusive opens, which is not what "non-exclusive"
-//!   should do given the flipped default).
+//! - Exclusivity matches `serialport` 4: the builder defaults to
+//!   `exclusive = true`; an exclusive open takes `TIOCEXCL` plus an
+//!   exclusive `flock`, a non-exclusive open takes a shared `flock`, and
+//!   `set_exclusive(false)` downgrades to shared (so a later exclusive
+//!   open detects the holder and fails with
+//!   [`std::io::ErrorKind::WouldBlock`], where `serialport` maps the same
+//!   `EWOULDBLOCK` to its own `ErrorKind::NoDevice` — this crate keeps the
+//!   OS error kind). Dropping a port clears `TIOCEXCL` best-effort (Linux
+//!   keeps the flag across `close(2)`).
 //! - `SerialPortBuilder::dtr_on_open` is not provided; the backend cannot
 //!   honor a DTR state at open time and no consumer uses it.
 //! - Windows exclusive access is decided at `CreateFileW` time (`share_mode
@@ -39,13 +41,16 @@
 //!   flag, and the builder's `exclusive` field exists on Windows too
 //!   (`serialport` gates it to Unix).
 //! - [`available_ports`] does not shell out and does not use `libudev`:
-//!   Linux/OHOS scans `/dev/tty{USB,ACM,S}*` and enriches with sysfs USB
-//!   metadata; macOS lists `/dev/tty.*`/`/dev/cu.*`; Windows uses SetupAPI
-//!   plus the `HARDWARE\DEVICEMAP\SERIALCOMM` registry key.
-//! - The async [`async_serial::SerialStream`] polls never return
-//!   `ENOTSOCK` (unlike raw `serial2_tokio`): `poll_flush`/`poll_shutdown`
-//!   mirror `tokio-serial`'s observable contract, see
-//!   [`async_serial`] for the exact semantics.
+//!   Linux/OHOS takes its name set from the `serial2` backend (absolute
+//!   `/dev/...` paths) and enriches with sysfs USB metadata; macOS lists
+//!   `/dev/tty.*`/`/dev/cu.*`; Windows uses SetupAPI over the Ports and
+//!   Modem classes (skipping problem devices and `LPT*`) plus the
+//!   `HARDWARE\DEVICEMAP\SERIALCOMM` registry key.
+//! - The async [`async_serial::SerialStream`] is implemented in-crate
+//!   (Unix `AsyncFd`, Windows `NamedPipeClient`) with `tokio-serial`'s
+//!   flush/shutdown semantics: `poll_flush` runs the backend drain and
+//!   reports its error, `poll_shutdown` flushes then completes with `Ok` —
+//!   there is no `ENOTSOCK` path.
 //!
 //! # Example
 //!
@@ -66,30 +71,26 @@
 #[cfg(feature = "async")]
 pub mod async_serial;
 mod builder;
+#[cfg(windows)]
+mod com;
 mod enumerate;
 #[cfg(windows)]
 mod enumerate_windows;
 mod info;
 mod native;
 mod port;
-mod types;
-
-#[cfg(windows)]
-mod com;
+#[cfg(all(test, unix))]
+mod tests;
 #[cfg(unix)]
 mod tty;
+mod types;
 
 pub use builder::{new, SerialPortBuilder};
+#[cfg(windows)]
+pub use com::COMPort;
 pub use enumerate::available_ports;
 pub use info::{SerialPortInfo, SerialPortType, UsbPortInfo};
 pub use port::SerialPort;
-pub use types::{ClearBuffer, DataBits, FlowControl, Parity, StopBits};
-
-#[cfg(windows)]
-pub use com::COMPort;
-
 #[cfg(unix)]
 pub use tty::TTYPort;
-
-#[cfg(all(test, unix))]
-mod tests;
+pub use types::{ClearBuffer, DataBits, FlowControl, Parity, StopBits};

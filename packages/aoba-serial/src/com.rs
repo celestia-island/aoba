@@ -2,20 +2,26 @@
 //! (`share_mode = 0` + `FILE_FLAG_OVERLAPPED`, as `serial2` requires) and
 //! handed to `serial2::SerialPort::from_raw_handle`.
 
-use std::io;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, RawHandle};
-use std::time::Duration;
-
-use windows_sys::Win32::Devices::Communication::{ClearCommError, COMSTAT};
-use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
-use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_OVERLAPPED, OPEN_EXISTING,
+use std::{
+    io,
+    os::windows::io::{AsRawHandle, FromRawHandle, RawHandle},
+    time::Duration,
 };
 
-use crate::builder::SerialPortBuilder;
-use crate::native;
-use crate::types::{ClearBuffer, DataBits, FlowControl, Parity, StopBits};
-use crate::SerialPort;
+use windows_sys::Win32::{
+    Devices::Communication::{ClearCommError, COMSTAT},
+    Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE},
+    Storage::FileSystem::{
+        CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_OVERLAPPED, OPEN_EXISTING,
+    },
+};
+
+use crate::{
+    builder::SerialPortBuilder,
+    native,
+    types::{ClearBuffer, DataBits, FlowControl, Parity, StopBits},
+    SerialPort,
+};
 
 /// A COM-port serial port on Windows.
 ///
@@ -30,6 +36,53 @@ pub struct COMPort {
     exclusive: bool,
 }
 
+/// Open a serial port through `CreateFileW` with `share_mode = 0` and
+/// `FILE_FLAG_OVERLAPPED`, hand the handle to the `serial2` backend, and
+/// apply the builder settings. Shared by the synchronous [`COMPort`] and the
+/// async [`SerialStream`] (which additionally needs the overlapped handle
+/// for `NamedPipeClient::from_raw_handle`).
+///
+/// [`COMPort`]: crate::COMPort
+/// [`SerialStream`]: crate::async_serial::SerialStream
+pub(crate) fn open_serial2_with_share_none(
+    builder: &SerialPortBuilder,
+) -> io::Result<serial2::SerialPort> {
+    let path = if builder.path.starts_with('\\') {
+        builder.path.clone()
+    } else {
+        format!(r"\\.\{}", builder.path)
+    };
+    let mut wide: Vec<u16> = Vec::with_capacity(path.len() + 1);
+    wide.extend(path.encode_utf16());
+    wide.push(0);
+
+    // SAFETY: `wide` is a NUL-terminated UTF-16 string and no template
+    // handle is passed. `share_mode = 0` makes the open exclusive;
+    // `FILE_FLAG_OVERLAPPED` is required by `serial2`'s raw-handle
+    // constructor and by `NamedPipeClient::from_raw_handle`.
+    let handle = unsafe {
+        CreateFileW(
+            wide.as_ptr(),
+            GENERIC_READ | GENERIC_WRITE,
+            0,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED,
+            std::ptr::null_mut(),
+        )
+    };
+    if handle == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+
+    // SAFETY: `handle` is a valid FILE_FLAG_OVERLAPPED handle owned by
+    // us; `from_raw_handle` takes ownership (closing it on drop).
+    let mut port = unsafe { serial2::SerialPort::from_raw_handle(handle as RawHandle) };
+
+    native::apply_builder_settings(&mut port, builder)?;
+    Ok(port)
+}
+
 impl COMPort {
     /// Opens a COM port device as a serial port.
     ///
@@ -42,42 +95,9 @@ impl COMPort {
     ///   indicate that the device is already in use.
     /// * An error if the port settings could not be applied.
     pub fn open(builder: &SerialPortBuilder) -> io::Result<Self> {
-        let path = if builder.path.starts_with('\\') {
-            builder.path.clone()
-        } else {
-            format!(r"\\.\{}", builder.path)
-        };
-        let mut wide: Vec<u16> = Vec::with_capacity(path.len() + 1);
-        wide.extend(path.encode_utf16());
-        wide.push(0);
-
-        // SAFETY: `wide` is a NUL-terminated UTF-16 string and no template
-        // handle is passed. `share_mode = 0` makes the open exclusive;
-        // `FILE_FLAG_OVERLAPPED` is required by `serial2`'s raw-handle
-        // constructor.
-        let handle = unsafe {
-            CreateFileW(
-                wide.as_ptr(),
-                GENERIC_READ | GENERIC_WRITE,
-                0,
-                std::ptr::null(),
-                OPEN_EXISTING,
-                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED,
-                std::ptr::null_mut(),
-            )
-        };
-        if handle == INVALID_HANDLE_VALUE {
-            return Err(io::Error::last_os_error());
-        }
-
-        // SAFETY: `handle` is a valid FILE_FLAG_OVERLAPPED handle owned by
-        // us; `from_raw_handle` takes ownership (closing it on drop).
-        let mut port = unsafe { serial2::SerialPort::from_raw_handle(handle as RawHandle) };
-
-        native::apply_builder_settings(&mut port, builder)?;
-
+        let inner = open_serial2_with_share_none(builder)?;
         Ok(Self {
-            inner: port,
+            inner,
             port_name: Some(builder.path.clone()),
             exclusive: builder.exclusive,
         })
@@ -239,5 +259,35 @@ impl io::Write for COMPort {
 
     fn flush(&mut self) -> io::Result<()> {
         self.inner.flush()
+    }
+}
+
+impl std::os::windows::io::AsRawHandle for COMPort {
+    fn as_raw_handle(&self) -> RawHandle {
+        self.inner.as_raw_handle()
+    }
+}
+
+impl std::os::windows::io::IntoRawHandle for COMPort {
+    fn into_raw_handle(self) -> RawHandle {
+        self.inner.into_raw_handle()
+    }
+}
+
+/// Wrap a raw handle as a `COMPort`.
+///
+/// # Safety
+///
+/// `handle` must be an open serial-port handle opened with
+/// `FILE_FLAG_OVERLAPPED` that the caller owns — the port takes ownership
+/// and closes it on drop. The exclusivity state is unknown and resets to
+/// non-exclusive; call [`COMPort::set_exclusive`] to set it.
+impl std::os::windows::io::FromRawHandle for COMPort {
+    unsafe fn from_raw_handle(handle: RawHandle) -> Self {
+        Self {
+            inner: unsafe { serial2::SerialPort::from_raw_handle(handle) },
+            port_name: None,
+            exclusive: false,
+        }
     }
 }

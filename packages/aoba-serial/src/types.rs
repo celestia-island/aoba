@@ -1,8 +1,7 @@
 //! Enumerations mirroring the `serialport` 4 shapes, plus the private
 //! conversions into the `serial2` backend types.
 
-use std::fmt;
-use std::str::FromStr;
+use std::{fmt, str::FromStr};
 
 /// Number of bits per character.
 ///

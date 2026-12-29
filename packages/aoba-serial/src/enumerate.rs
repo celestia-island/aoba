@@ -47,6 +47,7 @@ pub fn available_ports() -> io::Result<Vec<SerialPortInfo>> {
 mod unix {
     use std::io;
 
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     use super::DEV_PATH;
 
     #[cfg(not(any(target_os = "macos", target_os = "ios")))]
@@ -76,8 +77,10 @@ mod unix {
             let name = entry.file_name();
             let name = name.to_string_lossy();
             if name.starts_with("tty.") || name.starts_with("cu.") {
+                // serialport 4 and serial2 both report absolute /dev paths on
+                // macOS; consumers pass them straight back into new(name, baud).
                 ports.push(SerialPortInfo {
-                    port_name: name.into_owned(),
+                    port_name: format!("{DEV_PATH}/{name}"),
                     port_type: SerialPortType::Unknown,
                 });
             }
@@ -86,27 +89,29 @@ mod unix {
         Ok(ports)
     }
 
-    /// Linux / OpenHarmony / other Unix: scan `/dev` directly instead of
-    /// shelling out (aoba's own Unix enumeration shells out; this crate
-    /// does not, so it degrades to an empty list rather than an error on
-    /// images without `bash`).
+    /// Linux / OpenHarmony / other Unix: take the name set from the
+    /// `serial2` backend's own enumeration (absolute `/dev/...` paths with
+    /// its char-device filtering, so it degrades to an empty list rather
+    /// than an error on images without the usual nodes) and enrich each tty
+    /// with sysfs USB-ancestor metadata. The paths stay absolute —
+    /// `serialport` 4 and `serial2` both return `/dev/...`, and consumers
+    /// pass them straight back into `new(name, baud)`.
     #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     fn dev_scan_ports() -> io::Result<Vec<SerialPortInfo>> {
         let mut ports = Vec::new();
-        for entry in std::fs::read_dir(DEV_PATH)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with("ttyUSB") || name.starts_with("ttyACM") || name.starts_with("ttyS")
-            {
-                let port_type = sysfs_device_dir_for_tty(&name)
-                    .and_then(|dir| usb_info_from_sysfs_device(&dir))
-                    .map_or(SerialPortType::Unknown, SerialPortType::UsbPort);
-                ports.push(SerialPortInfo {
-                    port_name: name.into_owned(),
-                    port_type,
-                });
-            }
+        for path in serial2::SerialPort::available_ports()? {
+            let port_name = path.to_string_lossy().into_owned();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| port_name.clone());
+            let port_type = sysfs_device_dir_for_tty(&name)
+                .and_then(|dir| usb_info_from_sysfs_device(&dir))
+                .map_or(SerialPortType::Unknown, SerialPortType::UsbPort);
+            ports.push(SerialPortInfo {
+                port_name,
+                port_type,
+            });
         }
         ports.sort_by(|a, b| a.port_name.cmp(&b.port_name));
         Ok(ports)
@@ -172,8 +177,28 @@ fn read_trim(path: &std::path::Path) -> Option<String> {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 const DEV_PATH: &str = "/dev";
+
+/// CM_DEVNODE_STATUS_FLAGS bit set when the device is not working
+/// (Microsoft docs: DN_HAS_PROBLEM = 0x400); defined locally so the pure
+/// Windows filters are unit-testable on every platform.
+#[cfg(any(windows, test))]
+pub(crate) const DN_HAS_PROBLEM: u32 = 0x400;
+
+/// Ports whose devnode reports a problem code are skipped (serialport-4
+/// behavior: a device that failed to start has no usable port behind it).
+#[cfg(any(windows, test))]
+pub(crate) fn devnode_is_healthy(status: u32) -> bool {
+    status & DN_HAS_PROBLEM == 0
+}
+
+/// Parallel-port names (LPT-prefixed) surface in the Ports class but are
+/// not serial ports — drop them (serialport-4 behavior).
+#[cfg(any(windows, test))]
+pub(crate) fn keep_port_name(name: &str) -> bool {
+    !name.to_ascii_uppercase().starts_with("LPT")
+}
 
 // ---------------------------------------------------------------------
 // Windows device-instance IDs (pure parsing, unit-tested everywhere)
@@ -221,13 +246,22 @@ pub(crate) fn parse_usb_device_instance_id(id: &str) -> Option<UsbDeviceId> {
     }
 
     // FTDI-style enumerator IDs separate the fields with `+` and embed the
-    // serial as the third field.
+    // serial as the third field. A two-field `+` form carries a generated
+    // locator instead of a real serial; serialport-4 reports only its first
+    // `&`-segment (USB\VID_1D50&PID_6018+6&A694CA9&0&0000 -> Some("6")).
     if upper.contains('+') {
         let fields: Vec<&str> = middle.split('+').collect();
-        let serial_number = fields
-            .get(2)
-            .filter(|s| !s.is_empty())
-            .map(|s| (*s).to_owned());
+        let serial_number = match fields.len() {
+            3.. => fields
+                .get(2)
+                .filter(|s| !s.is_empty())
+                .map(|s| trunc_at_ampersand(s)),
+            2 => fields
+                .get(1)
+                .filter(|s| !s.is_empty())
+                .map(|s| trunc_at_ampersand(s)),
+            _ => None,
+        };
         return Some(UsbDeviceId {
             vid,
             pid,
@@ -235,18 +269,25 @@ pub(crate) fn parse_usb_device_instance_id(id: &str) -> Option<UsbDeviceId> {
         });
     }
 
-    // Plain USB: the instance segment behind the final `\` is the serial
-    // when the device has one (otherwise it is a generated locator string,
-    // reported as-is, matching the `serialport` 4 best effort).
+    // Plain USB: the instance segment behind the final backslash is the
+    // serial when the device has one. A generated locator is truncated at its first
+    // `&` (serialport-4 spec: USB\VID_1D50&PID_6018\6&2E50D0C8&0&0000
+    // -> Some("6")).
     let serial_number = segments
         .get(2)
         .filter(|s| !s.is_empty())
-        .map(|s| (*s).to_owned());
+        .map(|s| trunc_at_ampersand(s));
     Some(UsbDeviceId {
         vid,
         pid,
         serial_number,
     })
+}
+
+/// The serial segment runs to the next `&` at most (serialport-4 spec).
+#[cfg(any(windows, test))]
+fn trunc_at_ampersand(segment: &str) -> String {
+    segment.split('&').next().unwrap_or(segment).to_owned()
 }
 
 /// Parse the 4 hex digits following `token` (found in the upper-cased
@@ -282,9 +323,55 @@ mod tests {
 
     #[test]
     fn parses_parent_instance_with_generated_locator() {
+        // serialport-4 spec: a generated locator reports only up to the '&'
         let id = parse_usb_device_instance_id(r"USB\VID_1D50&PID_6018\6&2E50D0C8&0&0000").unwrap();
         assert_eq!((id.vid, id.pid), (0x1D50, 0x6018));
-        assert_eq!(id.serial_number.as_deref(), Some("6&2E50D0C8&0&0000"));
+        assert_eq!(id.serial_number.as_deref(), Some("6"));
+    }
+
+    #[test]
+    fn parses_plus_form_generated_locator() {
+        let id = parse_usb_device_instance_id(r"USB\VID_1D50&PID_6018+6&A694CA9&0&0000").unwrap();
+        assert_eq!((id.vid, id.pid), (0x1D50, 0x6018));
+        assert_eq!(id.serial_number.as_deref(), Some("6"));
+    }
+
+    #[test]
+    fn parses_unicode_serials_stopped_at_ampersand() {
+        let id = parse_usb_device_instance_id(r"USB\VID_F055&PID_9802\3854356β03432&test").unwrap();
+        assert_eq!(id.serial_number.as_deref(), Some("3854356β03432"));
+        let id = parse_usb_device_instance_id(r"USB\VID_F055&PID_9802\3854356β03432").unwrap();
+        assert_eq!(id.serial_number.as_deref(), Some("3854356β03432"));
+        let id = parse_usb_device_instance_id(r"USB\VID_F055&PID_9802\3854356β").unwrap();
+        assert_eq!(id.serial_number.as_deref(), Some("3854356β"));
+    }
+
+    #[test]
+    fn parses_serial_with_underscore_and_dashes() {
+        let id = parse_usb_device_instance_id(r"USB\VID_0483&PID_5740\TMCS_B000000000").unwrap();
+        assert_eq!(id.serial_number.as_deref(), Some("TMCS_B000000000"));
+        let id = parse_usb_device_instance_id(r"USB\VID_303A&PID_1001\SERIAL-123-456").unwrap();
+        assert_eq!((id.vid, id.pid), (0x303A, 0x1001));
+        assert_eq!(id.serial_number.as_deref(), Some("SERIAL-123-456"));
+    }
+
+    #[test]
+    fn parses_parent_for_composite_serial() {
+        // the caller resolves the serial of an MI_ child from this parent ID
+        let id = parse_usb_device_instance_id(r"USB\VID_1D50&PID_6018\85A12F01").unwrap();
+        assert_eq!(id.serial_number.as_deref(), Some("85A12F01"));
+    }
+
+    #[test]
+    fn port_name_and_devnode_filters() {
+        assert!(keep_port_name("COM3"));
+        assert!(keep_port_name("com10"));
+        assert!(!keep_port_name("LPT1"));
+        assert!(!keep_port_name("lpt2"));
+        assert!(devnode_is_healthy(0));
+        assert!(devnode_is_healthy(0x2)); // DN_DRIVER_LOADED only
+        assert!(!devnode_is_healthy(DN_HAS_PROBLEM));
+        assert!(!devnode_is_healthy(0x400 | 0x2));
     }
 
     #[test]

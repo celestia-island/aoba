@@ -1,14 +1,12 @@
 //! Builder for [`SerialPort`] objects, mirroring `serialport` 4.
 
-use std::io;
-use std::time::Duration;
-
-use crate::types::{DataBits, FlowControl, Parity, StopBits};
+use std::{io, time::Duration};
 
 #[cfg(windows)]
 use crate::com::COMPort;
 #[cfg(unix)]
 use crate::tty::TTYPort;
+use crate::types::{DataBits, FlowControl, Parity, StopBits};
 
 /// Construct a builder of [`SerialPort`] objects.
 ///
@@ -56,7 +54,7 @@ pub fn new(port_name: impl Into<String>, baud_rate: u32) -> SerialPortBuilder {
         parity: Parity::None,
         stop_bits: StopBits::One,
         timeout: Duration::from_millis(0),
-        exclusive: false,
+        exclusive: true,
     }
 }
 
@@ -114,13 +112,14 @@ impl SerialPortBuilder {
 
     /// Whether to enforce exclusive access to the port at `open` time.
     ///
-    /// Defaults to **false** — deliberately flipped against `serialport` 4,
-    /// whose builder defaults to exclusive on Unix. On Unix this applies
-    /// `TIOCEXCL` plus an exclusive `flock` right after the device is
-    /// opened (failing with the OS error if another process already holds
-    /// the port); see [`TTYPort::set_exclusive`]. On Windows exclusivity is
-    /// decided by the `CreateFileW` share mode, which this crate always sets
-    /// to 0 (like `serialport`), so here the flag is only recorded.
+    /// Defaults to **true** (like `serialport` 4). On Unix an exclusive
+    /// open takes an exclusive `flock` and applies `TIOCEXCL` (the flock
+    /// first, so a failed `TIOCEXCL` rolls it back); a non-exclusive open
+    /// takes a shared `flock`, which is what lets a later exclusive open
+    /// detect the holder (failing with [`std::io::ErrorKind::WouldBlock`]).
+    /// See [`TTYPort::set_exclusive`]. On Windows exclusivity is decided by
+    /// the `CreateFileW` share mode, which this crate always sets to 0
+    /// (like `serialport`), so there the flag is only recorded.
     #[must_use]
     pub fn exclusive(mut self, exclusive: bool) -> Self {
         self.exclusive = exclusive;
