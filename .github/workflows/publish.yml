@@ -1,7 +1,8 @@
 name: Publish crates.io
 
 # Publishes the workspace members bottom-up: `aoba-serial` first, then
-# `aoba-proto`, then `aoba` (each step depends on the one before it). The
+# `aoba-proto`, then `aoba` (aoba-proto will depend on aoba-serial once it
+# switches to the adapter; aoba already depends on aoba-proto). The
 # crates.io token is an *environment* secret on this repository's `release`
 # environment, so only the job below can read it.
 on:
@@ -34,8 +35,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # `aoba-serial` must land before `aoba-proto` (the protocol crate
-      # depends on it). It publishes on its own 0.1.x line while the repo
+      # `aoba-serial` must land before `aoba-proto` (the protocol crate will
+      # depend on it once aoba-proto switches to the adapter). It publishes on
+      # its own 0.1.x line while the repo
       # shares one `v*` tag stream, so every re-tag would otherwise fail on
       # "already published": read the sparse index first and skip when the
       # manifest version is already listed.

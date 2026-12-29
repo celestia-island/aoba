@@ -116,6 +116,18 @@ jobs:
         id: clippy_check
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      # `default-members = ["."]` keeps workspace members out of the root
+      # commands above, so the serialport-4 adapter crate is built and linted
+      # explicitly (the root log otherwise has zero aoba-serial compile lines).
+      - name: Check aoba-serial
+        run: |
+          cargo check --all-targets --all-features -p aoba-serial
+          cargo clippy --all-targets --all-features -p aoba-serial -- -D warnings
+
+      - name: Test aoba-serial
+        if: matrix.rust == 'stable'
+        run: cargo test -p aoba-serial
+
       - name: Run unit tests
         # One full suite per PR (the org rule): nightly keeps check + clippy only.
         if: matrix.rust == 'stable'
@@ -210,6 +222,15 @@ jobs:
       - name: Clippy lints
         id: clippy_check
         run: cargo clippy --all-targets --all-features -- -D warnings
+
+      # Same default-members note as the self-hosted Linux job above.
+      - name: Check aoba-serial
+        run: |
+          cargo check --all-targets --all-features -p aoba-serial
+          cargo clippy --all-targets --all-features -p aoba-serial -- -D warnings
+
+      - name: Test aoba-serial
+        run: cargo test -p aoba-serial
 
       - name: Run unit tests
         run: cargo test --lib
