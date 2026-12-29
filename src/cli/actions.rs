@@ -411,7 +411,7 @@ async fn run_config_runtime(config: &super::config::ModbusBootConfig) -> Result<
     use tokio::sync::Mutex;
 
     // Open the serial port
-    let port_handle = serialport::new(&config.port_name, config.baud_rate)
+    let port_handle = aoba_serial::new(&config.port_name, config.baud_rate)
         .timeout(std::time::Duration::from_millis(100))
         .open()
         .map_err(|e| anyhow!("Failed to open port {}: {}", config.port_name, e))?;

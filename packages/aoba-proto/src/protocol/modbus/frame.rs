@@ -4,7 +4,7 @@ use chrono::Duration;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-use serialport::SerialPort;
+use aoba_serial::SerialPort;
 
 use super::parse_modbus_header;
 use crate::{protocol::runtime::crc16_modbus, utils::sleep::sleep_1s};

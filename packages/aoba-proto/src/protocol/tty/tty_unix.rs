@@ -7,7 +7,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use serialport::{SerialPortInfo, SerialPortType};
+use aoba_serial::{SerialPortInfo, SerialPortType};
 
 use super::{PortExtra, VidPidSerial};
 
@@ -204,7 +204,7 @@ pub fn available_ports_sorted() -> Vec<SerialPortInfo> {
     let mut raw_ports = if debug_enabled || is_virtual_port_hint_enabled() {
         Vec::new()
     } else {
-        // Avoid serialport's libudev-based enumeration and instead rely on
+        // Avoid any backend enumeration path here and instead rely on
         // shell-based detection of common TTY device paths.
         list_ports_from_shell()
             .into_iter()
@@ -325,8 +325,8 @@ pub fn sort_and_dedup_ports(raw_ports: Vec<SerialPortInfo>) -> Vec<SerialPortInf
 
 /// Try to extract vid / pid / serial from a `SerialPortType` on Unix platforms.
 #[must_use]
-pub fn try_extract_vid_pid_serial(pt: &serialport::SerialPortType) -> Option<VidPidSerial> {
-    if let serialport::SerialPortType::UsbPort(info) = pt {
+pub fn try_extract_vid_pid_serial(pt: &aoba_serial::SerialPortType) -> Option<VidPidSerial> {
+    if let aoba_serial::SerialPortType::UsbPort(info) = pt {
         let sn = info.serial_number.clone();
         let m = info.manufacturer.clone();
         let p = info.product.clone();
@@ -350,7 +350,7 @@ pub fn try_extract_vid_pid_serial(pt: &serialport::SerialPortType) -> Option<Vid
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serialport::{SerialPortInfo, SerialPortType};
+    use aoba_serial::{SerialPortInfo, SerialPortType};
 
     fn make(name: &str) -> SerialPortInfo {
         SerialPortInfo {

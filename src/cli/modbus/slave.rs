@@ -36,7 +36,7 @@ enum SlavePollTransaction {
 /// the failure reason along with the request frame that was sent.
 #[allow(clippy::too_many_lines)]
 fn run_slave_poll_transaction(
-    port_arc: &Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    port_arc: &Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     station_id: u8,
     register_address: u16,
     register_length: u16,
@@ -410,7 +410,7 @@ pub async fn handle_slave_listen(matches: &ArgMatches, port: &str) -> Result<()>
 
 /// Listen for one Modbus request and respond
 fn listen_for_one_request(
-    port_arc: &Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    port_arc: &Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     station_id: u8,
     register_address: u16,
     register_length: u16,
@@ -1265,7 +1265,7 @@ pub async fn handle_slave_listen_ipc_channel(
 /// Handle a single IPC connection (half-duplex JSON request-response)
 #[derive(Clone)]
 struct IpcConnectionContext {
-    port_arc: Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    port_arc: Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     station_id: u8,
     register_address: u16,
     register_length: u16,

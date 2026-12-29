@@ -6,8 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use aoba_serial::{DataBits, Parity, SerialPort, StopBits};
 use flume::{Receiver, Sender};
-use serialport::{DataBits, Parity, SerialPort, StopBits};
 
 use super::status::types::port::{SerialConfig, SerialParity};
 use crate::{exec::task_manager::spawn_task, utils::sleep::sleep_1s};
@@ -18,7 +18,10 @@ const MAX_ASSEMBLING_LEN: usize = 768; // defensive cap (3 * READ_BUF_SIZE)
 
 impl SerialConfig {
     #[must_use]
-    pub fn apply_builder(&self, b: serialport::SerialPortBuilder) -> serialport::SerialPortBuilder {
+    pub fn apply_builder(
+        &self,
+        b: aoba_serial::SerialPortBuilder,
+    ) -> aoba_serial::SerialPortBuilder {
         let b = b.data_bits(match self.data_bits {
             5 => DataBits::Five,
             6 => DataBits::Six,
@@ -74,7 +77,7 @@ impl PortRuntimeHandle {
         log::info!("PortRuntimeHandle::spawn called for {port_name}");
         // Use 100ms timeout to be more responsive while still allowing blocking reads
         let builder =
-            serialport::new(port_name.clone(), initial.baud).timeout(Duration::from_millis(100));
+            aoba_serial::new(port_name.clone(), initial.baud).timeout(Duration::from_millis(100));
         let builder = initial.apply_builder(builder);
         let handle = builder.open()?;
         log::info!("Serial port {port_name} opened successfully");
@@ -421,7 +424,7 @@ fn reopen_serial(
     if port.is_empty() {
         return Ok(());
     } // from_existing path leaves port_name empty
-    let builder = serialport::new(port, cfg.baud).timeout(Duration::from_millis(200));
+    let builder = aoba_serial::new(port, cfg.baud).timeout(Duration::from_millis(200));
     let builder = cfg.apply_builder(builder);
     let new_handle = builder.open()?;
     *shared.lock() = new_handle;

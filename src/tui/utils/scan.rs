@@ -11,7 +11,7 @@ use crate::{
 ///
 /// This function enumerates available serial ports and updates the TUI status with the results.
 /// In CI debug mode (when --debug-ci-e2e-test is set), only virtual ports (vcom) are enumerated.
-/// In normal mode, all available serial ports are enumerated using serialport library.
+/// In normal mode, all available serial ports are enumerated via aoba-serial.
 pub fn scan_ports(core_tx: &flume::Sender<CoreToUi>, scan_in_progress: &mut bool) -> Result<bool> {
     if *scan_in_progress {
         return Ok(false);
@@ -72,7 +72,7 @@ pub fn scan_ports(core_tx: &flume::Sender<CoreToUi>, scan_in_progress: &mut bool
             if !new_map.contains_key(old_port_name) {
                 // Port was not in the new enumeration
                 // Preserve it if:
-                // 1. It's a virtual/IPC port (not enumerated by serialport)
+                // 1. It's a virtual/IPC port (not enumerated by the serial backend)
                 // 2. It's occupied (being used)
                 // 3. It has modbus configuration
                 // 4. It has logs

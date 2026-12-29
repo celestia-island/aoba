@@ -17,7 +17,7 @@ path = "src/lib.rs"
 
 [features]
 default = []
-async-serial = ["dep:tokio-serial"]
+async-serial = ["aoba-serial/async"]
 s7-plus = ["dep:tokio-rustls", "dep:webpki-roots", "dep:hmac", "dep:sha2"]
 s7-server = []
 
@@ -38,10 +38,9 @@ postcard.workspace = true
 rmodbus.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-serialport.workspace = true
+aoba-serial.workspace = true
 strum.workspace = true
 thiserror.workspace = true
-tokio-serial = { workspace = true, optional = true }
 tokio.workspace = true
 tokio-rustls = { workspace = true, optional = true }
 webpki-roots = { version = "^0.26", optional = true }
