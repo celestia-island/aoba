@@ -48,9 +48,9 @@ pub(crate) fn sort_and_dedup_ports(raw_ports: Vec<SerialPortInfo>) -> Vec<Serial
 
     for port in raw_ports.into_iter() {
         // Normalize COM names. We avoid destructuring UsbPort fields directly
-        // The aoba-serial SerialPortType Debug shape mirrors the serialport variant,
-        // Different shapes; prefer a conservative approach that still dedups
-        // By visible name and marks USB ports when necessary.
+        // and go through the Debug shape, which aoba-serial keeps byte-identical
+        // to serialport 4; prefer a conservative approach that still dedups
+        // by visible name and marks USB ports when necessary.
         let key = {
             let name_up = port.port_name.to_uppercase();
             // Extract COM<number> anywhere in the name (handles NULL_COM3 etc.)
@@ -164,9 +164,9 @@ pub(crate) fn sort_and_dedup_ports(raw_ports: Vec<SerialPortInfo>) -> Vec<Serial
 }
 
 // Attempt to conservatively extract vid / pid / serial from a SerialPortType
-// By inspecting its Debug representation. This is best-effort and should
-// Not be relied on strictly, but helps annotate ports when metadata is
-// Kept compatible with the serialport-4 Debug shape.
+// by inspecting its Debug representation, which aoba-serial keeps
+// byte-identical to serialport 4 (pinned by its own test). This is
+// best-effort and should not be relied on strictly.
 pub type VidPidSerial = (u16, u16, Option<String>, Option<String>, Option<String>);
 
 pub fn try_extract_vid_pid_serial(pt: &SerialPortType) -> Option<VidPidSerial> {
