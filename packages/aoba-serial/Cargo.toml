@@ -19,16 +19,15 @@ path = "src/lib.rs"
 default = ["async"]
 # Tokio-based async serial stream (`SerialStream`), forwarded by
 # `aoba-proto`'s `async-serial` feature.
-async = ["dep:serial2-tokio", "dep:tokio"]
+async = ["dep:tokio"]
 
 [dependencies]
 # The `unix` feature is what enables `SerialPort::pair()` on Unix targets.
 serial2 = { version = "^0.2", default-features = false, features = ["unix"] }
-serial2-tokio = { version = "^0.1", default-features = false, features = ["unix"], optional = true }
 tokio = { version = "^1", default-features = false, features = ["net"], optional = true }
 
 [dev-dependencies]
-tokio = { version = "^1", default-features = false, features = ["rt", "macros", "io-util"] }
+tokio = { version = "^1", default-features = false, features = ["rt", "macros", "io-util", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "^0.2"
