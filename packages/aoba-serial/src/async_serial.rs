@@ -79,10 +79,21 @@ impl SerialStream {
     /// # Errors
     ///
     /// Returns any error from opening, configuring, or registering the
-    /// device with the tokio I/O driver.
+    /// device with the tokio I/O driver. On Unix a Tokio runtime with its
+    /// I/O driver enabled is checked up front and reported as an error; on
+    /// Windows the registration panics when no such runtime context exists
+    /// (the same behaviour `tokio-serial` had). The Unix check converts the
+    /// panic into an error only in unwinding builds: a profile with
+    /// `panic = "abort"` (the aoba workspace sets it for release) aborts on
+    /// misuse instead, with nothing opened yet.
     pub fn open(builder: &SerialPortBuilder) -> io::Result<Self> {
         #[cfg(unix)]
         {
+            // Check the runtime before anything is opened: the port would
+            // otherwise be created exclusive and, when this returns Err, be
+            // dropped with `TIOCEXCL` still set (Linux keeps the flag after
+            // close(2)), leaving the tty unopenable.
+            Self::require_io_driver()?;
             // Same open as the synchronous path: settings, timeout and the
             // builder's exclusivity (TIOCEXCL + flock, default true), so a
             // stream opened on a held port refuses like `TTYPort` does.
@@ -178,22 +189,22 @@ impl SerialStream {
     /// with epoll at all).
     #[cfg(unix)]
     fn require_io_driver() -> io::Result<()> {
-        let probe = std::panic::catch_unwind(|| {
-            if let Ok((sock, _peer)) = std::os::unix::net::UnixStream::pair() {
-                // SAFETY: `sock` owns an open socket descriptor for the
-                // registration; the probe drops both ends right after.
-                if let Ok(fd) = unsafe {
-                    tokio::io::unix::AsyncFd::register_with_interest(
-                        sock,
-                        tokio::io::Interest::READABLE,
-                    )
-                } {
-                    drop(fd);
-                }
+        let probe = std::panic::catch_unwind(|| -> io::Result<()> {
+            let (sock, _peer) = std::os::unix::net::UnixStream::pair()?;
+            // SAFETY: `sock` owns an open socket descriptor for the
+            // registration; the probe drops both ends right after.
+            if let Ok(fd) = unsafe {
+                tokio::io::unix::AsyncFd::register_with_interest(
+                    sock,
+                    tokio::io::Interest::READABLE,
+                )
+            } {
+                drop(fd);
             }
+            Ok(())
         });
         match probe {
-            Ok(()) => Ok(()),
+            Ok(result) => result,
             Err(_) => Err(io::Error::other(
                 "SerialStream::open requires a Tokio runtime with its I/O driver enabled (enable_io())",
             )),
@@ -216,19 +227,14 @@ impl SerialStream {
         #[cfg(unix)]
         {
             use tokio::io::Interest;
-            // Preflight before the port is handed over: registration panics
-            // when there is no runtime context or its I/O driver is disabled,
-            // and the descriptor would close on unwind with `TIOCEXCL` still
-            // set (Linux keeps the flag across close(2)), leaving the tty
-            // unopenable. The probe runs on a throwaway `/dev/null` fd, so a
-            // panic cannot touch `port`.
-            Self::require_io_driver()?;
-            // `AsyncFd::new`/`with_interest` are deprecated (tokio #8587,
-            // I/O-safety); the stream uses both directions, so register
-            // READABLE | WRITABLE explicitly.
+            // `SerialStream::open` has already checked that a runtime with
+            // its I/O driver is current; `try_clone` runs inside the same
+            // context. `AsyncFd::new`/`with_interest` are deprecated (tokio
+            // #8587, I/O-safety); the stream uses both directions, so
+            // register READABLE | WRITABLE explicitly.
             //
-            // SAFETY: `port` owns a valid open tty file descriptor, and the
-            // preflight proved a runtime with its I/O driver is current.
+            // SAFETY: `port` owns a valid open tty file descriptor, and a
+            // runtime with its I/O driver is current.
             let interest = Interest::READABLE | Interest::WRITABLE;
             match unsafe { tokio::io::unix::AsyncFd::register_with_interest(port, interest) } {
                 Ok(inner) => Ok(Self { inner, exclusive }),
@@ -536,5 +542,34 @@ impl Drop for SerialStream {
             // this method returns.
             unsafe { crate::tty::clear_tiocexcl(self.inner.get_ref().as_raw_fd()) };
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod preflight_tests {
+    use super::*;
+
+    /// Calling `open` outside any Tokio runtime returns an `io::Error`
+    /// instead of panicking — and, because the preflight runs before the
+    /// port is opened, the tty is still openable afterwards (nothing took
+    /// `TIOCEXCL`). The plain `#[test]` (no Tokio attributes) is the point:
+    /// no runtime context is installed.
+    #[test]
+    fn open_outside_tokio_runtime_returns_err_and_leaves_port_openable() {
+        let (master, slave) = crate::TTYPort::pair().expect("pty pair");
+        let slave_path = {
+            let mut slave = slave;
+            slave
+                .set_exclusive(false)
+                .expect("release the pair's slave lock");
+            crate::SerialPort::name(&slave).expect("slave path")
+        };
+        let _master = master;
+        let err = SerialStream::open(&crate::new(&slave_path, 9600))
+            .expect_err("no runtime context: must return Err, not panic");
+        assert_eq!(err.kind(), io::ErrorKind::Other, "{err}");
+        crate::new(&slave_path, 9600)
+            .open()
+            .expect("port openable after the refused async open");
     }
 }
