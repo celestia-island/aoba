@@ -23,7 +23,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 ureq.workspace = true
 uuid.workspace = true
 [target.'cfg(windows)'.dependencies]
-serialport.workspace = true
+aoba-serial.workspace = true
 
 [dependencies._main]
 path = "../.."

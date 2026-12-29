@@ -104,7 +104,7 @@ async fn open_serial_port_with_retry(
     port: &str,
     baud_rate: u32,
     timeout: Duration,
-) -> Result<Box<dyn serialport::SerialPort>> {
+) -> Result<Box<dyn aoba_serial::SerialPort>> {
     let mut last_error = String::new();
     for attempt in 1..=SERIAL_PORT_OPEN_RETRIES {
         log::info!(
@@ -1246,7 +1246,7 @@ pub async fn handle_master_provide_persist(matches: &ArgMatches, port: &str) -> 
 /// Respond to a Modbus request (acting as Slave/Server)
 #[allow(clippy::too_many_lines)]
 fn respond_to_request(
-    port_arc: &Arc<Mutex<Option<Box<dyn serialport::SerialPort>>>>,
+    port_arc: &Arc<Mutex<Option<Box<dyn aoba_serial::SerialPort>>>>,
     request: &[u8],
     station_id: u8,
     storage: &Arc<Mutex<rmodbus::server::storage::ModbusStorageSmall>>,

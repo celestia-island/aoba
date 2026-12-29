@@ -21,7 +21,7 @@ pub struct ModbusMaster {
     /// and [`ModbusMaster::is_finished`] so callers can manage the task lifetime.
     handle: tokio::task::JoinHandle<Result<()>>,
     /// Shared port handle for manual operations
-    port_arc: Option<Arc<Mutex<Box<dyn serialport::SerialPort>>>>,
+    port_arc: Option<Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>>,
     /// Station ID for manual operations
     station_id: u8,
     /// Audit aoba-R1-2: when set, write methods generate and log the
@@ -291,7 +291,7 @@ impl ModbusMaster {
 
     /// Get a reference to the port handle for advanced operations (manual mode only)
     #[must_use]
-    pub fn port_handle(&self) -> Option<&Arc<Mutex<Box<dyn serialport::SerialPort>>>> {
+    pub fn port_handle(&self) -> Option<&Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>> {
         self.port_arc.as_ref()
     }
 

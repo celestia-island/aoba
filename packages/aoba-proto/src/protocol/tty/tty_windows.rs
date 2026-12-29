@@ -3,13 +3,13 @@ use std::{
     collections::{HashMap, HashSet},
 };
 
-use serialport::{SerialPortInfo, SerialPortType};
+use aoba_serial::{SerialPortInfo, SerialPortType};
 
 use super::PortExtra;
 
 /// Return the list of available serial ports sorted / deduped for Windows.
 pub fn available_ports_sorted() -> Vec<SerialPortInfo> {
-    let raw_ports = serialport::available_ports().unwrap_or_default();
+    let raw_ports = aoba_serial::available_ports().unwrap_or_default();
     sort_and_dedup_ports(raw_ports)
 }
 
@@ -48,9 +48,9 @@ pub(crate) fn sort_and_dedup_ports(raw_ports: Vec<SerialPortInfo>) -> Vec<Serial
 
     for port in raw_ports.into_iter() {
         // Normalize COM names. We avoid destructuring UsbPort fields directly
-        // Because different serialport crate versions expose the variant in
-        // Different shapes; prefer a conservative approach that still dedups
-        // By visible name and marks USB ports when necessary.
+        // and go through the Debug shape, which aoba-serial keeps byte-identical
+        // to serialport 4; prefer a conservative approach that still dedups
+        // by visible name and marks USB ports when necessary.
         let key = {
             let name_up = port.port_name.to_uppercase();
             // Extract COM<number> anywhere in the name (handles NULL_COM3 etc.)
@@ -164,9 +164,9 @@ pub(crate) fn sort_and_dedup_ports(raw_ports: Vec<SerialPortInfo>) -> Vec<Serial
 }
 
 // Attempt to conservatively extract vid / pid / serial from a SerialPortType
-// By inspecting its Debug representation. This is best-effort and should
-// Not be relied on strictly, but helps annotate ports when metadata is
-// Available across different serialport crate versions.
+// by inspecting its Debug representation, which aoba-serial keeps
+// byte-identical to serialport 4 (pinned by its own test). This is
+// best-effort and should not be relied on strictly.
 pub type VidPidSerial = (u16, u16, Option<String>, Option<String>, Option<String>);
 
 pub fn try_extract_vid_pid_serial(pt: &SerialPortType) -> Option<VidPidSerial> {
@@ -185,7 +185,7 @@ pub fn try_extract_vid_pid_serial(pt: &SerialPortType) -> Option<VidPidSerial> {
 }
 
 // Attempt to extract a Windows device interface GUID (best-effort) from Debug string.
-// The serialport crate doesn't expose GUID directly; Windows device paths often contain patterns like
+// The aoba-serial types don't expose a GUID; Windows device paths often contain patterns like
 // "{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}". We scan the Debug representation to pull the first GUID.
 pub fn try_extract_device_guid(pt: &SerialPortType) -> Option<String> {
     let dbg = format!("{pt:?}");
@@ -372,7 +372,7 @@ fn extract_com_base(s: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serialport::{SerialPortInfo, SerialPortType};
+    use aoba_serial::{SerialPortInfo, SerialPortType};
 
     fn make_com(name: &str) -> SerialPortInfo {
         SerialPortInfo {
@@ -407,7 +407,7 @@ mod tests {
 
     #[test]
     fn windows_null_com_dedup() {
-        use serialport::SerialPortType;
+        use aoba_serial::SerialPortType;
         let input = vec![
             SerialPortInfo {
                 port_name: "COM3".to_string(),
@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn extract_guid_from_debug() {
-        // Cannot directly construct serialport::SerialPortType::UsbPort in current crate version; simulate Debug string parsing instead:
+        // Cannot directly construct aoba_serial::SerialPortType::UsbPort in current crate version; simulate Debug string parsing instead:
         let fake_debug =
             "UsbPort(vid=0x1a86 pid=0x7523 path=\\\\?\\usb#{12345678-9abc-4def-8012-001122334455})";
         // Wrap as Unknown and invoke the public GUID extraction helper (which relies on Debug).

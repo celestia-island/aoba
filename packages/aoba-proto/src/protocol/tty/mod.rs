@@ -32,12 +32,12 @@ pub struct PortExtra {
 
 // Fallback for other platforms: expose raw available_ports()
 #[cfg(not(any(unix, windows)))]
-pub fn available_ports_sorted() -> Vec<serialport::SerialPortInfo> {
-    serialport::available_ports().unwrap_or_default()
+pub fn available_ports_sorted() -> Vec<aoba_serial::SerialPortInfo> {
+    aoba_serial::available_ports().unwrap_or_default()
 }
 
 #[cfg(not(any(unix, windows)))]
-pub fn available_ports_enriched() -> Vec<(serialport::SerialPortInfo, PortExtra)> {
+pub fn available_ports_enriched() -> Vec<(aoba_serial::SerialPortInfo, PortExtra)> {
     available_ports_sorted()
         .into_iter()
         .map(|p| (p, PortExtra::default()))
@@ -45,6 +45,6 @@ pub fn available_ports_enriched() -> Vec<(serialport::SerialPortInfo, PortExtra)
 }
 
 #[cfg(not(any(unix, windows)))]
-pub fn try_extract_vid_pid_serial(_pt: &serialport::SerialPortType) -> Option<VidPidSerial> {
+pub fn try_extract_vid_pid_serial(_pt: &aoba_serial::SerialPortType) -> Option<VidPidSerial> {
     None
 }

@@ -125,7 +125,7 @@ impl ModbusSlave {
 /// # Ok::<(), anyhow::Error>(())
 /// ```
 pub struct ModbusSlaveIterator {
-    port: Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    port: Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     storage: Arc<Mutex<rmodbus::server::storage::ModbusStorageSmall>>,
     station_id: u8,
     register_address: u16,

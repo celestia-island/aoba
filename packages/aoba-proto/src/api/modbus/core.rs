@@ -53,7 +53,7 @@ use crate::protocol::status::types::modbus::{ModbusResponse, RegisterMode, Respo
 /// Returns an error if reading from or writing to the port fails, if the Modbus
 /// frame cannot be parsed, or if the request uses an unsupported function code.
 pub fn slave_process_one_request(
-    port_arc: Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    port_arc: Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     station_id: u8,
     register_address: u16,
     register_length: u16,
@@ -77,7 +77,7 @@ pub fn slave_process_one_request(
 
 /// Slave request processing parameters
 pub struct SlaveRequestParams<'a> {
-    pub port_arc: Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    pub port_arc: Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     pub station_id: u8,
     pub register_address: u16,
     pub register_length: u16,
@@ -500,7 +500,7 @@ fn quality_gated_response(
 /// Returns an error if writing to or reading from the port fails, if the
 /// response is too short, or if the slave returns a Modbus exception code.
 pub fn master_write_coils(
-    port_arc: &Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    port_arc: &Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     station_id: u8,
     start_address: u16,
     coil_values: &[bool],
@@ -667,7 +667,7 @@ impl From<std::io::Error> for PollError {
 
 #[allow(clippy::too_many_lines)]
 pub(super) fn execute_single_poll_internal(
-    port_arc: &Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    port_arc: &Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     station_id: u8,
     register_address: u16,
     register_length: u16,
@@ -857,7 +857,7 @@ pub(super) fn execute_single_poll_internal(
 /// // let (response_tx, response_rx) = unbounded();
 /// // let (control_tx, control_rx) = unbounded();
 /// //
-/// // let port = serialport::new("/dev/ttyUSB0", 9600).open().unwrap();
+/// // let port = aoba_serial::new("/dev/ttyUSB0", 9600).open().unwrap();
 /// // let port_arc = Arc::new(Mutex::new(port));
 /// //
 /// // std::thread::spawn(move || {
@@ -891,7 +891,7 @@ pub(super) fn execute_single_poll_internal(
 /// For CLI or single-request scenarios, use `master_poll_once_and_stop` wrapper.
 /// Master polling configuration parameters
 pub struct MasterPollParams {
-    pub port_arc: Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    pub port_arc: Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     pub station_id: u8,
     pub register_address: u16,
     pub register_length: u16,
@@ -1169,7 +1169,7 @@ pub fn master_poll_loop(params: &MasterPollParams) -> Result<()> {
 /// // use std::sync::Arc;
 /// // use parking_lot::Mutex;
 /// //
-/// // let port = serialport::new("/dev/ttyUSB0", 9600).open().unwrap();
+/// // let port = aoba_serial::new("/dev/ttyUSB0", 9600).open().unwrap();
 /// // let port_arc = Arc::new(Mutex::new(port));
 /// //
 /// // let response = master_poll_once_and_stop(
@@ -1184,7 +1184,7 @@ pub fn master_poll_loop(params: &MasterPollParams) -> Result<()> {
 /// // println!("Values: {:?}", response.values);
 /// ```
 pub fn master_poll_once_and_stop(
-    port_arc: &Arc<Mutex<Box<dyn serialport::SerialPort>>>,
+    port_arc: &Arc<Mutex<Box<dyn aoba_serial::SerialPort>>>,
     station_id: u8,
     register_address: u16,
     register_length: u16,

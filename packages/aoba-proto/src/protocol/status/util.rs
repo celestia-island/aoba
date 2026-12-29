@@ -26,6 +26,6 @@ pub fn crc16_modbus(data: &[u8]) -> u16 {
 
 /// Create a serial port builder
 #[must_use]
-pub fn sp_new(name: &str, baud: u32) -> serialport::SerialPortBuilder {
-    serialport::new(name, baud)
+pub fn sp_new(name: &str, baud: u32) -> aoba_serial::SerialPortBuilder {
+    aoba_serial::new(name, baud)
 }

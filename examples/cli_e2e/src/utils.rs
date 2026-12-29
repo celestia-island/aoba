@@ -104,7 +104,7 @@ pub fn port_exists(port_name: &str) -> bool {
     #[cfg(windows)]
     {
         // On Windows, try to list available ports and check if our port is in the list
-        if let Ok(ports) = serialport::available_ports() {
+        if let Ok(ports) = aoba_serial::available_ports() {
             return ports
                 .iter()
                 .any(|p| p.port_name.eq_ignore_ascii_case(port_name));

@@ -1,4 +1,4 @@
-//! Async serial port stream backed by `tokio-serial`.
+//! Async serial port stream backed by `aoba-serial` (its in-crate tokio stream).
 //!
 //! Provides [`AsyncSerialPort`] which implements [`tokio::io::AsyncRead`] and
 //! [`tokio::io::AsyncWrite`], enabling non-blocking serial I/O inside a tokio
@@ -30,11 +30,11 @@ use std::{
 };
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-pub use tokio_serial::SerialStream as InnerStream;
+pub use aoba_serial::async_serial::SerialStream as InnerStream;
 
 /// Tokio-native async serial port.
 ///
-/// Wraps [`tokio_serial::SerialStream`] which natively implements
+/// Wraps [`aoba_serial::async_serial::SerialStream`] which natively implements
 /// [`AsyncRead`] + [`AsyncWrite`] without blocking the tokio runtime.
 pub struct AsyncSerialPort {
     inner: InnerStream,
@@ -45,11 +45,10 @@ impl AsyncSerialPort {
     ///
     /// Rejects virtual ports (UUID/HTTP).
     ///
-    /// Note: unlike the synchronous [`crate::api::utils::open_serial_port`],
-    /// this function does **not** set exclusive-access mode on Unix because
-    /// `tokio-serial` does not expose the underlying file descriptor. If
-    /// exclusive access is required, use the synchronous API with
-    /// `spawn_blocking`.
+    /// Like the synchronous [`crate::api::utils::open_serial_port`], the open
+    /// takes exclusive access on Unix by default (`aoba_serial`'s builder
+    /// `exclusive` defaults to true, so the port carries TIOCEXCL plus a
+    /// `flock`, like the `serialport`/`tokio-serial` path before it).
     pub fn open(port: &str, baud_rate: u32, timeout: std::time::Duration) -> Result<Self> {
         if crate::api::is_virtual_port(port) {
             return Err(anyhow!(
@@ -58,15 +57,15 @@ impl AsyncSerialPort {
             ));
         }
 
-        let builder = tokio_serial::new(port, baud_rate).timeout(timeout);
+        let builder = aoba_serial::new(port, baud_rate).timeout(timeout);
 
-        let stream = tokio_serial::SerialStream::open(&builder)
-            .map_err(|e| anyhow!("tokio-serial open: {e}"))?;
+        let stream = aoba_serial::async_serial::SerialStream::open(&builder)
+            .map_err(|e| anyhow!("aoba-serial open: {e}"))?;
 
         Ok(Self { inner: stream })
     }
 
-    /// Access the underlying [`tokio_serial::SerialStream`].
+    /// Access the underlying [`aoba_serial::async_serial::SerialStream`].
     pub fn inner(&self) -> &InnerStream {
         &self.inner
     }

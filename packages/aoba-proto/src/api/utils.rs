@@ -11,7 +11,7 @@ pub fn open_serial_port(
     port: &str,
     baud_rate: u32,
     timeout: Duration,
-) -> Result<Box<dyn serialport::SerialPort>> {
+) -> Result<Box<dyn aoba_serial::SerialPort>> {
     use crate::protocol::status::types::port::PortType;
 
     let port_type = PortType::detect(port);
@@ -22,7 +22,7 @@ pub fn open_serial_port(
         ));
     }
 
-    let builder = serialport::new(port, baud_rate).timeout(timeout);
+    let builder = aoba_serial::new(port, baud_rate).timeout(timeout);
 
     #[cfg(unix)]
     {
