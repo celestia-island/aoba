@@ -8,7 +8,7 @@ use crate::com::COMPort;
 use crate::tty::TTYPort;
 use crate::types::{DataBits, FlowControl, Parity, StopBits};
 
-/// Construct a builder of [`SerialPort`] objects.
+/// Construct a builder of [`crate::SerialPort`] objects.
 ///
 /// `SerialPort` objects are built using the builder pattern through the
 /// [`new`] function. The resultant [`SerialPortBuilder`] object can be
@@ -157,7 +157,7 @@ impl SerialPortBuilder {
     ///
     /// On Unix this returns [`TTYPort`] (so the caller can apply
     /// [`TTYPort::set_exclusive`] afterwards); on Windows it returns
-    /// [`COMPort`].
+    /// `COMPort`.
     ///
     /// # Errors
     ///

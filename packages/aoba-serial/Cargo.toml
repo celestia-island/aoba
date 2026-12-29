@@ -8,6 +8,7 @@ authors.workspace = true
 # released under the shared `v*` tags (publish.yml skips it when the
 # manifest version is already listed in the sparse index).
 version = "0.1.0"
+rust-version = "1.85"
 edition.workspace = true
 exclude.workspace = true
 

@@ -70,6 +70,7 @@ impl TTYPort {
     /// closed (Linux keeps the flag across `close(2)`), the way [`Drop`]
     /// does here. tokio-serial's path reached the same exclusivity through
     /// `serialport`'s `TTYPort::open`.
+    #[cfg(feature = "async")]
     pub(crate) fn open_for_async(
         builder: &SerialPortBuilder,
     ) -> io::Result<(serial2::SerialPort, bool)> {
@@ -401,7 +402,7 @@ impl Drop for TTYPort {
 /// # Safety
 ///
 /// `fd` must be an open file descriptor.
-#[cfg(unix)]
+#[cfg(all(unix, feature = "async"))]
 pub(crate) unsafe fn clear_tiocexcl(fd: std::os::unix::io::RawFd) {
     let _ = tiocexcl(fd, false);
 }

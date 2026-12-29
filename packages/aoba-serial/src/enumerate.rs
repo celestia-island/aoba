@@ -21,8 +21,9 @@ use crate::info::UsbPortInfo;
 /// # Errors
 ///
 /// Returns an error only if the underlying system enumeration fails
-/// (e.g. `/dev` cannot be read on Unix, or the SetupAPI call fails on
-/// Windows). An empty list is not an error.
+/// (e.g. `/sys/class/tty` cannot be read on Linux/OpenHarmony, `/dev`
+/// cannot be read on macOS, or the SetupAPI call fails on Windows). An
+/// empty list is not an error.
 pub fn available_ports() -> io::Result<Vec<SerialPortInfo>> {
     #[cfg(unix)]
     {
@@ -91,9 +92,9 @@ mod unix {
 
     /// Linux / OpenHarmony / other Unix: take the name set from the
     /// `serial2` backend's own enumeration (it reads `/sys/class/tty`, so
-    /// an image without sysfs yields an error, as serialport 4's sysfs walk
-    /// does; the usual nodes are filtered to char devices) and enrich each
-    /// tty with sysfs USB-ancestor metadata. The paths stay absolute —
+    /// an image without sysfs yields an error; serialport 4's sysfs walk
+    /// panics there; the nodes are filtered to char devices) and enrich
+    /// each tty with sysfs USB-ancestor metadata. The paths stay absolute —
     /// `serialport` 4 and `serial2` both return `/dev/...`, and consumers
     /// pass them straight back into `new(name, baud)`.
     #[cfg(not(any(target_os = "macos", target_os = "ios")))]
@@ -180,17 +181,13 @@ fn read_trim(path: &std::path::Path) -> Option<String> {
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 const DEV_PATH: &str = "/dev";
 
-/// CM_DEVNODE_STATUS_FLAGS bit set when the device is not working
-/// (Microsoft docs: DN_HAS_PROBLEM = 0x400); defined locally so the pure
-/// Windows filters are unit-testable on every platform.
+/// A devnode is usable when `CM_Get_DevNode_Status` succeeded (`CR_SUCCESS`)
+/// and reported no problem code — serialport 4 skips a device whenever
+/// `problem() != Some(0)`, which includes an unreadable status (pure,
+/// unit-testable on every platform).
 #[cfg(any(windows, test))]
-pub(crate) const DN_HAS_PROBLEM: u32 = 0x400;
-
-/// Ports whose devnode reports a problem code are skipped (serialport-4
-/// behavior: a device that failed to start has no usable port behind it).
-#[cfg(any(windows, test))]
-pub(crate) fn devnode_is_healthy(status: u32) -> bool {
-    status & DN_HAS_PROBLEM == 0
+pub(crate) fn devnode_is_healthy(cr: u32, problem: u32) -> bool {
+    cr == 0 && problem == 0
 }
 
 /// Parallel-port names (LPT-prefixed) surface in the Ports class but are
@@ -200,30 +197,16 @@ pub(crate) fn keep_port_name(name: &str) -> bool {
     !name.to_ascii_uppercase().starts_with("LPT")
 }
 
-/// Manufacturer string as serialport 4 reports it: `SPDRP_MFG` carries a
-/// `;provider` tail on some drivers — keep the last segment, trimmed, and
-/// drop the value when nothing is left (pure, unit-tested everywhere).
+/// A device registry string as serialport 4 reads it: drivers prefix some
+/// values with an `.inf` route (`FTDI5.inf,%ftdi%;FTDI`), so the last
+/// `;`-separated segment is the value. No other trimming happens, and an
+/// absent property stays `None` (pure, unit-tested everywhere).
+///
+/// Applied to both `SPDRP_MFG` (manufacturer) and `SPDRP_FRIENDLYNAME`
+/// (product) the way serialport's `property()` does.
 #[cfg(any(windows, test))]
-pub(crate) fn trim_manufacturer(mfg: Option<String>) -> Option<String> {
-    mfg.map(|mfg| match mfg.rsplit(';').next() {
-        Some(tail) => tail.trim().to_owned(),
-        None => mfg,
-    })
-    .filter(|m| !m.is_empty())
-}
-
-/// Product string as serialport 4 reports it: the friendly name when the
-/// driver provides one, otherwise the device description; empty values
-/// fall through and an all-empty pair yields `None` (pure).
-#[cfg(any(windows, test))]
-pub(crate) fn pick_product(
-    friendly_name: Option<String>,
-    device_description: Option<String>,
-) -> Option<String> {
-    match friendly_name {
-        Some(name) if !name.is_empty() => Some(name),
-        _ => device_description.filter(|d| !d.is_empty()),
-    }
+pub(crate) fn last_registry_segment(raw: Option<String>) -> Option<String> {
+    raw.map(|value| value.split(';').next_back().unwrap_or("").to_owned())
 }
 
 // ---------------------------------------------------------------------
@@ -395,36 +378,35 @@ mod tests {
         assert!(keep_port_name("com10"));
         assert!(!keep_port_name("LPT1"));
         assert!(!keep_port_name("lpt2"));
-        assert!(devnode_is_healthy(0));
-        assert!(devnode_is_healthy(0x2)); // DN_DRIVER_LOADED only
-        assert!(!devnode_is_healthy(DN_HAS_PROBLEM));
-        assert!(!devnode_is_healthy(0x400 | 0x2));
+        assert!(devnode_is_healthy(0, 0));
+        assert!(!devnode_is_healthy(0, 10)); // a problem code is set
+        assert!(!devnode_is_healthy(13, 0)); // status unreadable (CR failure)
     }
 
     #[test]
     fn windows_metadata_fields_follow_serialport() {
-        // SPDRP_MFG keeps the provider tail trimmed; an empty result is None
+        // serialport 4's property(): last ';' segment, no other trimming
         assert_eq!(
-            trim_manufacturer(Some("Silicon Labs;Microsoft".into())).as_deref(),
+            last_registry_segment(Some("FTDI5.inf,%ftdi%;FTDI".into())).as_deref(),
+            Some("FTDI")
+        );
+        assert_eq!(
+            last_registry_segment(Some("Silicon Labs;Microsoft".into())).as_deref(),
             Some("Microsoft")
         );
         assert_eq!(
-            trim_manufacturer(Some("  FTDI  ".into())).as_deref(),
-            Some("FTDI")
-        );
-        assert_eq!(trim_manufacturer(Some("   ".into())), None);
-        assert_eq!(trim_manufacturer(None), None);
-        // product: friendly name wins, description is the fallback
-        assert_eq!(
-            pick_product(Some("CP210x".into()), Some("USB Serial".into())).as_deref(),
-            Some("CP210x")
+            last_registry_segment(Some("  FTDI  ".into())).as_deref(),
+            Some("  FTDI  ")
         );
         assert_eq!(
-            pick_product(Some(String::new()), Some("USB Serial".into())).as_deref(),
-            Some("USB Serial")
+            last_registry_segment(Some("CP210x USB to UART".into())).as_deref(),
+            Some("CP210x USB to UART")
         );
-        assert_eq!(pick_product(None, Some(String::new())), None);
-        assert_eq!(pick_product(None, None), None);
+        assert_eq!(
+            last_registry_segment(Some(String::new())).as_deref(),
+            Some("")
+        );
+        assert_eq!(last_registry_segment(None), None);
     }
 
     #[test]

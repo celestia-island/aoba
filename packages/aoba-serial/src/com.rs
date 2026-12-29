@@ -284,10 +284,15 @@ impl std::os::windows::io::IntoRawHandle for COMPort {
 /// non-exclusive; call [`COMPort::set_exclusive`] to set it.
 impl std::os::windows::io::FromRawHandle for COMPort {
     unsafe fn from_raw_handle(handle: RawHandle) -> Self {
-        Self {
+        let mut port = Self {
             inner: unsafe { serial2::SerialPort::from_raw_handle(handle) },
             port_name: None,
             exclusive: false,
-        }
+        };
+        // serialport 4 gives a port built from a raw handle a 100 ms
+        // timeout; the backend's own default would be 3 s. Best-effort:
+        // this constructor cannot fail.
+        let _ = crate::native::set_timeout(&mut port.inner, std::time::Duration::from_millis(100));
+        port
     }
 }

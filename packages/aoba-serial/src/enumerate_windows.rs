@@ -18,7 +18,7 @@ use windows_sys::{
             SetupDiEnumDeviceInfo, SetupDiGetClassDevsW, SetupDiGetDeviceInstanceIdW,
             SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey, CR_SUCCESS, DICS_FLAG_GLOBAL,
             DIGCF_PRESENT, DIREG_DEV, GUID_DEVCLASS_MODEM, GUID_DEVCLASS_PORTS, HDEVINFO,
-            MAX_DEVICE_ID_LEN, SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME, SPDRP_MFG, SP_DEVINFO_DATA,
+            MAX_DEVICE_ID_LEN, SPDRP_FRIENDLYNAME, SPDRP_MFG, SP_DEVINFO_DATA,
         },
         Foundation::{ERROR_SUCCESS, INVALID_HANDLE_VALUE, WIN32_ERROR},
         System::Registry::{
@@ -30,8 +30,7 @@ use windows_sys::{
 
 use crate::{
     enumerate::{
-        devnode_is_healthy, keep_port_name, parse_usb_device_instance_id, pick_product,
-        trim_manufacturer,
+        devnode_is_healthy, keep_port_name, last_registry_segment, parse_usb_device_instance_id,
     },
     info::{SerialPortInfo, SerialPortType, UsbPortInfo},
 };
@@ -89,10 +88,11 @@ unsafe fn collect_setupapi_ports(
         let mut status: u32 = 0;
         let mut problem: u32 = 0;
         // serialport 4 skips a devnode whenever its status cannot be read or
-        // reports a problem; the problem code itself is not consulted.
-        if CM_Get_DevNode_Status(&mut status, &mut problem, device_info.DevInst, 0) != CR_SUCCESS
-            || !devnode_is_healthy(status)
-        {
+        // reports a problem code.
+        if !devnode_is_healthy(
+            CM_Get_DevNode_Status(&mut status, &mut problem, device_info.DevInst, 0),
+            problem,
+        ) {
             continue;
         }
 
@@ -142,15 +142,16 @@ unsafe fn usb_info_for_device(
         }
     }
 
-    // serialport 4: manufacturer comes from SPDRP_MFG with the
-    // ";provider" tail trimmed, product from SPDRP_FRIENDLYNAME with the
-    // device description as fallback.
+    // serialport 4's property(): manufacturer from SPDRP_MFG and product
+    // from SPDRP_FRIENDLYNAME (no fallback), both taking the last ';'
+    // segment of the registry string.
     let manufacturer =
-        trim_manufacturer(device_registry_string(device_list, device_info, SPDRP_MFG));
-    let product = pick_product(
-        device_registry_string(device_list, device_info, SPDRP_FRIENDLYNAME),
-        device_registry_string(device_list, device_info, SPDRP_DEVICEDESC),
-    );
+        last_registry_segment(device_registry_string(device_list, device_info, SPDRP_MFG));
+    let product = last_registry_segment(device_registry_string(
+        device_list,
+        device_info,
+        SPDRP_FRIENDLYNAME,
+    ));
     Some(UsbPortInfo {
         vid: id.vid,
         pid: id.pid,
@@ -201,7 +202,7 @@ unsafe fn dev_reg_port_name(
     name.filter(|s| !s.is_empty())
 }
 
-/// A `REG_SZ` device property (`SPDRP_MFG`, `SPDRP_DEVICEDESC`, ...).
+/// A `REG_SZ` device property (`SPDRP_MFG`, `SPDRP_FRIENDLYNAME`, ...).
 ///
 /// # Safety
 ///

@@ -15,7 +15,7 @@
 //! - the [`SerialPort`] trait with the `serialport` 4 method names,
 //! - [`DataBits`]/[`Parity`]/[`StopBits`]/[`FlowControl`]/[`ClearBuffer`],
 //! - [`available_ports`] + [`SerialPortInfo`]/[`SerialPortType`]/[`UsbPortInfo`],
-//! - [`TTYPort`] (Unix, incl. `pair` and `set_exclusive`) / [`COMPort`] (Windows),
+//! - [`TTYPort`] (Unix, incl. `pair` and `set_exclusive`) / `COMPort` (Windows),
 //! - [`async_serial::SerialStream`] (feature `async`) for tokio I/O.
 //!
 //! Everything is a thin wrapper over the backend; errors are
@@ -34,10 +34,17 @@
 //!   `EWOULDBLOCK` to its own `ErrorKind::NoDevice` — this crate keeps the
 //!   OS error kind). Dropping a port clears `TIOCEXCL` best-effort (Linux
 //!   keeps the flag across `close(2)`).
+//! - `TTYPort::pair` differs like this: the slave end reports its `ptsname`
+//!   path as the port name and is actually locked exclusive, while the
+//!   master end reports non-exclusive and is not locked (`serialport` 4
+//!   records `exclusive: true` on both ends without taking any lock; on
+//!   Linux an exclusive `flock` on a pty master collides with every other
+//!   pty, as `/dev/ptmx` is one shared inode). `TTYPort::from_raw_fd` and
+//!   `COMPort::from_raw_handle` reset exclusivity to non-exclusive.
 //! - `SerialPortBuilder::dtr_on_open` is not provided; the backend cannot
 //!   honor a DTR state at open time and no consumer uses it.
 //! - Windows exclusive access is decided at `CreateFileW` time (`share_mode
-//!   = 0`, like `serialport`); [`COMPort::set_exclusive`] only records the
+//!   = 0`, like `serialport`); `COMPort::set_exclusive` only records the
 //!   flag, and the builder's `exclusive` field exists on Windows too
 //!   (`serialport` gates it to Unix).
 //! - [`available_ports`] does not shell out and does not use `libudev`:
@@ -47,10 +54,11 @@
 //!   Modem classes (skipping problem devices and `LPT*`) plus the
 //!   `HARDWARE\DEVICEMAP\SERIALCOMM` registry key.
 //! - The async [`async_serial::SerialStream`] is implemented in-crate
-//!   (Unix `AsyncFd`, Windows `NamedPipeClient`) with `tokio-serial`'s
-//!   flush/shutdown semantics: `poll_flush` runs the backend drain and
-//!   reports its error, `poll_shutdown` flushes then completes with `Ok` —
-//!   there is no `ENOTSOCK` path.
+//!   (Unix `AsyncFd`, Windows `NamedPipeClient`). Flush and shutdown run
+//!   the backend drain like `tokio-serial`, but a failed drain is
+//!   reported where `tokio-serial` discards it; there is no `ENOTSOCK`
+//!   path. Exclusivity follows the builder exactly as the synchronous open
+//!   does (which `tokio-serial` reached through `serialport`'s TTYPort).
 //!
 //! # Example
 //!

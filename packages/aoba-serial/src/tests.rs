@@ -305,6 +305,44 @@ fn dropping_an_exclusive_port_clears_exclusive_mode() {
         .expect("plain open after the exclusive holder was dropped");
 }
 
+/// Dropping a `try_clone` duplicate must not clear the exclusive flag the
+/// original still holds: the next open stays refused until the original goes.
+#[test]
+fn dropping_a_clone_keeps_the_original_exclusive() {
+    let (master, _slave) = TTYPort::pair().unwrap();
+    let slave_path = slave_path_of(&master);
+    drop(_slave);
+    let original = new(&slave_path, 9600)
+        .timeout(Duration::from_millis(100))
+        .open_native()
+        .expect("exclusive original");
+    let clone = original.try_clone().expect("clone");
+    assert!(clone.name().is_some());
+    drop(clone);
+    let err = new(&slave_path, 9600).open().expect_err("still exclusive");
+    assert_eq!(
+        err.raw_os_error(),
+        Some(libc::EBUSY),
+        "TIOCEXCL must survive a dropped clone: {err}"
+    );
+    drop(original);
+    new(&slave_path, 9600)
+        .open_native()
+        .expect("openable after the original is dropped");
+}
+
+/// `FromRawFd` gives the port serialport 4's 100 ms timeout, not the
+/// backend's 3 s default.
+#[test]
+fn from_raw_fd_applies_the_serialport_timeout() {
+    use std::os::unix::io::{FromRawFd, IntoRawFd};
+    let (master, _slave) = TTYPort::pair().unwrap();
+    let _master = master;
+    let fd = _slave.into_raw_fd();
+    let port = unsafe { TTYPort::from_raw_fd(fd) };
+    assert_eq!(port.timeout(), Duration::from_millis(100));
+}
+
 #[test]
 fn settings_round_trip_on_pty() {
     let (master, _slave) = TTYPort::pair().unwrap();

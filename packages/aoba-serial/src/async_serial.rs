@@ -1,6 +1,6 @@
 //! Tokio-native async serial stream ([`SerialStream`]), implemented
 //! in-crate on top of [`tokio::io::unix::AsyncFd`] (Unix) and
-//! [`tokio::net::windows::named_pipe::NamedPipeClient`] (Windows).
+//! `tokio::net::windows::named_pipe::NamedPipeClient` (Windows).
 //!
 //! This module replaces `tokio-serial` for aoba's `async_serial` API
 //! (which today uses `tokio_serial::new(..).timeout(..)` plus
@@ -11,21 +11,25 @@
 //!
 //! # Flush and shutdown semantics
 //!
-//! Matching `tokio-serial` (whose Unix `poll_flush` runs the port's
+//! Like `tokio-serial` (whose Unix `poll_flush` runs the port's
 //! `tcdrain` and whose `poll_shutdown` is flush-then-`Ok`),
-//! [`AsyncWrite::poll_flush`] here performs the backend flush and returns
-//! its error, and [`AsyncWrite::poll_shutdown`] flushes and then completes
-//! with `Ok(())`. There is deliberately no `ENOTSOCK` path (which raw
-//! serial2-tokio returns from `poll_shutdown` and which would propagate
-//! through evernight's `SerialTerminal::close`).
+//! [`AsyncWrite::poll_flush`] here performs the backend flush and
+//! [`AsyncWrite::poll_shutdown`] flushes before completing. One deliberate
+//! difference: `tokio-serial` discards the drain's own result
+//! (`tokio-serial-5.5.0/src/lib.rs:307-320` returns `Ok` after any
+//! `flush()`), while this crate reports a failed drain from both calls —
+//! a close that silently drops untransmitted bytes is the worse surprise.
+//! There is no `ENOTSOCK` path (which raw serial2-tokio returns from
+//! `poll_shutdown` and which would propagate through evernight's
+//! `SerialTerminal::close`).
 //!
 //! # Timeouts
 //!
-//! The async I/O path is readiness-based: on Unix the builder timeout is
-//! not applied to the port (a read returns as soon as data is ready, so
-//! there is no blocking wait to bound), and on Windows the port is opened
-//! with infinite timeouts for the same reason. Bound end-to-end latency
-//! with `tokio::time::timeout`.
+//! The async I/O path is readiness-based. On Unix the builder timeout is
+//! applied to the backend port object (as the synchronous open does), but
+//! a read returns as soon as data is ready — nothing blocks on that value;
+//! on Windows the port is opened with infinite timeouts for the same
+//! reason. Bound end-to-end latency with `tokio::time::timeout`.
 //!
 //! # Exclusivity
 //!
@@ -109,10 +113,11 @@ impl SerialStream {
     /// Open a serial port for async I/O with raw 8N1 settings at the given
     /// baud rate.
     ///
-    /// `port` is the device path (e.g. `/dev/ttyUSB0` or `COM3`); the
-    /// `timeout` is applied to the backend port object for parity with the
-    /// synchronous API, but the readiness-based I/O path never blocks on it
-    /// (see the module docs).
+    /// `port` is the device path (e.g. `/dev/ttyUSB0` or `COM3`); on Unix
+    /// the `timeout` is applied to the backend port object for parity with
+    /// the synchronous API (on Windows the port opens with infinite waits),
+    /// but the readiness-based I/O path never blocks on it (see the module
+    /// docs).
     ///
     /// # Errors
     ///
@@ -162,31 +167,87 @@ impl SerialStream {
         }
     }
 
+    /// Check that a Tokio runtime context with its I/O driver enabled is
+    /// current, turning what would otherwise be a panic inside tokio's
+    /// registration into an `io::Error`.
+    ///
+    /// A registration with no runtime context panics inside tokio, and one
+    /// with a runtime whose I/O driver is disabled panics in the driver
+    /// handle. Registering a throwaway socket pair observes both and touches
+    /// nothing of ours (a regular file like `/dev/null` cannot be registered
+    /// with epoll at all).
+    #[cfg(unix)]
+    fn require_io_driver() -> io::Result<()> {
+        let probe = std::panic::catch_unwind(|| {
+            if let Ok((sock, _peer)) = std::os::unix::net::UnixStream::pair() {
+                // SAFETY: `sock` owns an open socket descriptor for the
+                // registration; the probe drops both ends right after.
+                if let Ok(fd) = unsafe {
+                    tokio::io::unix::AsyncFd::register_with_interest(
+                        sock,
+                        tokio::io::Interest::READABLE,
+                    )
+                } {
+                    drop(fd);
+                }
+            }
+        });
+        match probe {
+            Ok(()) => Ok(()),
+            Err(_) => Err(io::Error::other(
+                "SerialStream::open requires a Tokio runtime with its I/O driver enabled (enable_io())",
+            )),
+        }
+    }
+
     /// Register an owned backend port with the tokio I/O driver.
     ///
-    /// On Windows the serial-port object is dropped without closing the
-    /// handle (`mem::forget`), transferring ownership to the
-    /// `NamedPipeClient` — serial2 opened the handle with
-    /// `FILE_FLAG_OVERLAPPED`, which `NamedPipeClient::from_raw_handle`
-    /// requires, and the pipe client closes it on drop.
+    /// Unix: `AsyncFd<serial2::SerialPort>`; when registration fails the
+    /// error hands the port back and `TIOCEXCL` is cleared (if this open set
+    /// it) before the descriptor closes. Windows: the port comes from
+    /// `com::open_serial2_with_share_none` (`share_mode` 0,
+    /// `FILE_FLAG_OVERLAPPED` — what `NamedPipeClient::from_raw_handle`
+    /// requires) and its handle moves to the `NamedPipeClient`, which closes
+    /// it on drop; the port is wrapped in `ManuallyDrop` first so a failed
+    /// hand-off cannot close the handle twice.
     #[cfg(any(unix, windows))]
     #[cfg_attr(not(unix), allow(unused_variables))]
     fn from_serial2(port: serial2::SerialPort, exclusive: bool) -> io::Result<Self> {
         #[cfg(unix)]
         {
             use tokio::io::Interest;
+            // Preflight before the port is handed over: registration panics
+            // when there is no runtime context or its I/O driver is disabled,
+            // and the descriptor would close on unwind with `TIOCEXCL` still
+            // set (Linux keeps the flag across close(2)), leaving the tty
+            // unopenable. The probe runs on a throwaway `/dev/null` fd, so a
+            // panic cannot touch `port`.
+            Self::require_io_driver()?;
             // `AsyncFd::new`/`with_interest` are deprecated (tokio #8587,
             // I/O-safety); the stream uses both directions, so register
             // READABLE | WRITABLE explicitly.
             //
-            // SAFETY: `port` owns a valid open tty file descriptor, and this
-            // constructor is only reachable from inside a tokio runtime (the
-            // descriptor is registered with that runtime's I/O driver).
+            // SAFETY: `port` owns a valid open tty file descriptor, and the
+            // preflight proved a runtime with its I/O driver is current.
             let interest = Interest::READABLE | Interest::WRITABLE;
-            Ok(Self {
-                inner: unsafe { tokio::io::unix::AsyncFd::register_with_interest(port, interest)? },
-                exclusive,
-            })
+            match unsafe { tokio::io::unix::AsyncFd::register_with_interest(port, interest) } {
+                Ok(inner) => Ok(Self { inner, exclusive }),
+                Err(err) => {
+                    // The error carries the port back. Clear `TIOCEXCL`
+                    // before the descriptor closes.
+                    let (port, cause) = err.into_parts();
+                    if exclusive {
+                        // SAFETY: `port` still owns the open descriptor.
+                        unsafe {
+                            crate::tty::clear_tiocexcl(std::os::unix::io::AsRawFd::as_raw_fd(
+                                &port,
+                            ));
+                        }
+                    }
+                    drop(port);
+                    Err(cause)
+                }
+            }
         }
 
         #[cfg(windows)]
@@ -331,8 +392,8 @@ impl AsyncWrite for SerialStream {
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        // tokio-serial semantics: flush and propagate its error — never the
-        // ENOTSOCK that raw serial2-tokio reports here.
+        // Flush like tokio-serial, but report a failed drain (tokio-serial
+        // discards it) — never the ENOTSOCK that raw serial2-tokio returns.
         Poll::Ready(self.get_mut().backend_flush())
     }
 }
@@ -364,7 +425,8 @@ impl AsyncWrite for SerialStream {
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        // tokio-serial semantics: flush and propagate its error.
+        // Flush like tokio-serial, but report a failed drain (tokio-serial
+        // discards it).
         Poll::Ready(self.get_mut().backend_flush())
     }
 }
@@ -388,8 +450,8 @@ mod tests {
     async fn flush_reports_backend_result() {
         let (mut a, mut b) = SerialStream::pair().unwrap();
         a.write_all(b"q").await.unwrap();
-        // tokio-serial semantics: flush runs the backend drain (tcdrain on
-        // Unix) and returns its result — Ok on a healthy port.
+        // flush runs the backend drain (tcdrain on Unix) and returns its
+        // result — Ok on a healthy port (tokio-serial discards it instead).
         a.flush().await.unwrap();
         let mut buf = [0u8; 1];
         b.read_exact(&mut buf).await.unwrap();

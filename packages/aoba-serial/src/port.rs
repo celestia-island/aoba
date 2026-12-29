@@ -1,11 +1,10 @@
 //! The `serialport`-4-shaped [`SerialPort`] trait.
 //!
 //! Every method is implemented over the `serial2` backend by [`TTYPort`]
-//! and [`COMPort`] — none of them is an `Unsupported` stub. Errors are
+//! and `COMPort` — none of them is an `Unsupported` stub. Errors are
 //! [`std::io::Error`].
 //!
 //! [`TTYPort`]: crate::TTYPort
-//! [`COMPort`]: crate::COMPort
 
 use std::{fmt, io, time::Duration};
 
@@ -13,12 +12,11 @@ use crate::types::{ClearBuffer, DataBits, FlowControl, Parity, StopBits};
 
 /// A serial port device, with the `serialport` 4 method names.
 ///
-/// Implementors are [`TTYPort`] (Unix) and [`COMPort`] (Windows). The trait
+/// Implementors are [`TTYPort`] (Unix) and `COMPort` (Windows). The trait
 /// requires `Send` so `Box<dyn SerialPort + Send>` (the type both consumers
 /// hold) can be built from it.
 ///
 /// [`TTYPort`]: crate::TTYPort
-/// [`COMPort`]: crate::COMPort
 pub trait SerialPort: Send + io::Read + io::Write {
     /// Returns the name of this port if it exists.
     ///
