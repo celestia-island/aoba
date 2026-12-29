@@ -1,0 +1,8 @@
+# Version-gate exemptions for aoba (celestia-devtools verify-versions).
+
+[exempt.cargo]
+# aoba-serial publishes on its own 0.1.x line under the shared `v*` tags;
+# publish.yml skips it when the manifest version is already listed in the
+# sparse crates.io index, so its version deliberately does not track the
+# workspace baseline.
+"packages/aoba-serial" = "own 0.1.x line under shared v* tags; publish.yml skips already-listed versions"

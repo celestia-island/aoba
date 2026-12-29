@@ -1,0 +1,46 @@
+[package]
+name = "aoba-serial"
+description = "serialport-4 shaped serial port API backed by serial2, for aoba and OpenHarmony targets"
+repository.workspace = true
+license-file = "LICENSE"
+authors.workspace = true
+# Own version line: this crate publishes on its own 0.1.x schedule and is
+# released under the shared `v*` tags (publish.yml skips it when the
+# manifest version is already listed in the sparse index).
+version = "0.1.0"
+rust-version = "1.85"
+edition.workspace = true
+exclude.workspace = true
+
+[lib]
+name = "aoba_serial"
+path = "src/lib.rs"
+
+[features]
+default = ["async"]
+# Tokio-based async serial stream (`SerialStream`), forwarded by
+# `aoba-proto`'s `async-serial` feature.
+async = ["dep:tokio"]
+
+[dependencies]
+# The `unix` feature is what enables `SerialPort::pair()` on Unix targets.
+serial2 = { version = "^0.2", default-features = false, features = ["unix"] }
+# Needs tokio >= 1.53.3 (or the 1.51.6 backport) for
+# `AsyncFd::register_with_interest` (see lib.rs).
+tokio = { version = "^1", default-features = false, features = ["net"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "^1", default-features = false, features = ["rt", "macros", "io-util", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "^0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "^0.61", features = [
+  "Win32_Devices_Communication",
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Registry",
+] }
