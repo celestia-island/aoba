@@ -53,7 +53,12 @@ where
     }
     let neg_req = NegotiateRequest::decode(&mut payload)?;
 
-    // Step 4: send S7 NegotiateResponse with negotiated (capped) PDU size
+    // Step 4: send S7 NegotiateResponse with negotiated (capped) PDU size.
+    // Reject PDU lengths below the S7 minimum (240 bytes for standard PDU header + items).
+    const MIN_PDU_SIZE: u16 = 240;
+    if neg_req.pdu_length < MIN_PDU_SIZE {
+        return Err(Error::NegotiationFailed);
+    }
     let negotiated = neg_req.pdu_length.min(MAX_PDU_SIZE);
     let resp_header = S7Header {
         pdu_type: PduType::AckData,
